@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues are tracked as GitHub issues via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in Linear, in the AIVoice4489 workspace, via the Linear MCP server. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
