@@ -4,7 +4,37 @@ AIVoice is a browser-based proof of concept for real-time, multi-speaker transcr
 
 ## Status
 
-Planning / pre-code. Research is complete, a vendor has been chosen, and the build has not started. Issues and planning live in a Linear workspace, not GitHub issues.
+In build (branch `vorflux/aivoice-poc`). Research is complete and the foundation (env, scaffold, transcript contracts, audio capture, AssemblyAI adapter) is implemented. Issues and planning live in a Linear workspace, not GitHub issues.
+
+## Running it
+
+```bash
+cp .env.example .env   # fill in keys (see comments in the file)
+npm install
+npm run dev            # the single run command — boots server (:8787) + web (:5173)
+```
+
+Other scripts: `npm test` (Vitest), `npm run smoke` (live provisioning checks), `npm run build`.
+
+### Stack choices
+
+- **Hono** for the token/proxy server: tiny, typed, Fetch-API-native (so piping a streamed upstream `Response` body through verbatim is a one-liner), and runs on plain Node ≥20 via `@hono/node-server`. The server exists only because API keys must not ship to the browser — it mints short-lived AssemblyAI temp tokens (`POST /api/assemblyai-token`) and proxies the Anthropic Messages API (`POST /api/claude`).
+- **SSE passthrough** for Claude: the server forwards the client's request body byte-for-byte (only injecting `x-api-key` + `anthropic-version` headers and enforcing a model allowlist of `claude-opus-4-8` / `claude-sonnet-5`) and pipes Anthropic's `text/event-stream` response back unmodified. Never mutating the body keeps the prompt prefix byte-stable, which is what makes Anthropic `cache_control` prompt caching work. Prompt assembly is client-side — prompts aren't secret; keys are.
+- **Vite dev proxy**: the web app calls same-origin `/api/*`; Vite proxies to `:8787`. No key or vendor URL ever appears in browser code.
+
+## Provisioning & smoke tests
+
+`npm run smoke` verifies the connected accounts with real keys (values never printed):
+
+1. **AssemblyAI**: mints a temp streaming token and asserts 200 + non-empty token.
+2. **Anthropic**: minimal Messages call with `claude-sonnet-5`, falling back to `claude-opus-4-8`. If the live account rejects both ticket model IDs, the script prints the account's available model list and flags the IDs as *verify against live account* instead of failing the scaffold.
+
+Recorded results (live run, 2026-07-15):
+
+- AssemblyAI temp token minted OK. **Live-wire note:** the v3 token mint endpoint (`https://streaming.assemblyai.com/v3/token?expires_in_seconds=60`) is a **GET** — POST returns 405. The client-facing contract remains `POST /api/assemblyai-token`; the method discrepancy is isolated in `server/index.ts` and `scripts/smoke.ts`.
+- Anthropic Messages call succeeded with `claude-sonnet-5` (streaming SSE verified through `/api/claude`), so no fallback was needed.
+
+**Universal-3.5 Pro diarization beta caveat:** token minting alone does not prove streaming-diarization entitlement. The Universal-3.5 Pro streaming diarization beta must be confirmed/enabled by a human in the AssemblyAI dashboard; only a live WebSocket session proves it (see "Live wire findings" below for what the live session established).
 
 ## The proof of concept
 
