@@ -48,6 +48,43 @@ Established by streaming the bundled two-voice 16 kHz PCM fixture (`fixtures/aud
 
 All of these live only in `src/vendor/assemblyai.ts`, `server/index.ts` and `scripts/` — consumers see the vendor-neutral `TranscriptEvent` union.
 
+## Architecture & contracts
+
+```
+mic ─ getUserMedia ─ AudioWorklet (ctx rate → 16 kHz Int16, 50 ms frames)
+        src/audio/capture.ts + pcm-worklet.ts (DSP reference: downsample.ts)
+   └→ VendorAdapter (src/vendor/assemblyai.ts, WS wss://…/v3/ws)
+        auth: getToken() → POST /api/assemblyai-token → 60 s single-use temp token
+   └→ TranscriptEvent union (src/vendor/types.ts)
+        partial / final / speaker-correction        → store deltas
+        speaker-merge / speaker-relabel (identity)  → label-map overlay only
+   └→ TranscriptStore (src/transcript/store.ts, append-only, frozen deltas)
+      + SpeakerLabelMap (src/transcript/speakers.ts, rename/merge/relabel overlay)
+   └→ serializeForPrompt (src/transcript/serialize.ts) → "Speaker 2: …" lines
+        deterministic; append-stable prefix (protects Claude cache_control);
+        corrections/renames rewrite from the divergence point only
+   └→ UI (crude Task 7 wiring in src/live/useLiveSession.ts — replaced by
+        the AIV-19 panes and the AIV-23 SessionProvider)
+```
+
+Key invariants (see `CONTEXT.md`, `docs/adr/0001`, `docs/adr/0002`):
+
+- **Append-only store**: `append()` is the only mutation; deltas are deep-frozen; corrections are new deltas referencing the original `turnId`; no `reset()` — restart constructs a new store.
+- **Identity vs. correction**: vendor merges/relabels are label-map overlay operations (never store deltas); word-level re-attribution is a `speaker-correction` delta.
+- **PENDING is visible**: in-flight/unattributed words render greyed + italic marked `[attributing…]` and serialize as `Speaker ?` — they never claim a numbered speaker until finalized.
+- **Keys never reach the browser**: `rg "API_KEY" src/` → zero hits; the browser only ever holds the 60-second single-use temp token.
+
+### What was verified in this sandbox vs. deferred to a real machine
+
+The sandbox has **no physical microphone** (and no PulseAudio; Chrome's `--use-file-for-fake-audio-capture` fake device also failed to enumerate under the headless snap build). The live-session acceptance was therefore run with a dev-only input shim: **`?input=fixture`** paces `public/fixture.wav` (the same two-voice 16 kHz fixture) through the adapter in 50 ms frames — everything downstream of `startCapture` (token mint → real AssemblyAI WebSocket → parser → store → label map → serializer → UI) is the real live path. Verified in a headless-Chrome run against `npm run dev`:
+
+- live speaker-labelled output appears (Speaker 1 / Speaker 2 across two TTS voices);
+- PENDING visibly rendered (`[attributing…]`, greyed/italic) before finalization, then replaced by finalized labelled lines;
+- store invariants held for the whole session (debug asserts: frozen deltas, length only grows);
+- Stop terminates cleanly and retains the transcript.
+
+**Deferred to a real machine (user checklist):** clicking Record with an actual microphone and 2+ human speakers — i.e. `getUserMedia` permission prompt UX, the AudioWorklet downsampling path from a real 48 kHz device, and diarization convergence on real overlapping speech. The AudioWorklet DSP itself is unit-tested against the pure reference implementation.
+
 ## The proof of concept
 
 The goal is a single HTML page with one record button. When recording starts, room audio is captured and streamed to a transcription service. As the service discovers distinct speakers, a pane appears in the UI for each one, showing that speaker's transcript as it arrives. A sidebar copilot sits alongside the panes, chat-style, with a one-click "What are your thoughts?" prompt that reacts to the latest proposal on the table, and a free-form input for anything else. Both the panes and the copilot are driven by the same rolling transcript, so the copilot always has full context of the conversation so far.
