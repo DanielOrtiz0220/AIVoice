@@ -45,15 +45,35 @@ export function useMergePipeline(labels: SpeakerLabelMap | null): MergePipeline 
   const [ghostingIds, setGhostingIds] = useState<ReadonlySet<string>>(new Set());
   const [toasts, setToasts] = useState<readonly MergeToastData[]>([]);
   const nextId = useRef(0);
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // Ghost timers, keyed by merge id. `pendingLands` keeps the land callback
+  // for every merge still ghosting so timers can be RE-ARMED after React
+  // StrictMode's simulated unmount (which runs the cleanup below and would
+  // otherwise silently drop an in-flight merge — the ghost pane would stick
+  // forever and `labels.merge()` would never land).
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const pendingLands = useRef(new Map<number, () => void>());
 
-  useEffect(
-    () => () => {
-      for (const t of timers.current) clearTimeout(t);
+  const armGhostTimer = useCallback((id: number, land: () => void) => {
+    pendingLands.current.set(id, land);
+    const timer = setTimeout(() => {
+      timers.current.delete(id);
+      pendingLands.current.delete(id);
+      land();
+    }, MERGE_GHOST_MS);
+    timers.current.set(id, timer);
+  }, []);
+
+  useEffect(() => {
+    // Re-arm timers for merges still ghosting (StrictMode remount cleared
+    // them in the cleanup below). No-op on a first real mount.
+    for (const [id, land] of pendingLands.current) {
+      if (!timers.current.has(id)) armGhostTimer(id, land);
+    }
+    return () => {
+      for (const t of timers.current.values()) clearTimeout(t);
       timers.current.clear();
-    },
-    [],
-  );
+    };
+  }, [armGhostTimer]);
 
   const requestMerge = useCallback(
     (fromId: string, intoId: string, opts: { manual: boolean }) => {
@@ -82,13 +102,9 @@ export function useMergePipeline(labels: SpeakerLabelMap | null): MergePipeline 
         return;
       }
       setGhostingIds((prev) => new Set(prev).add(fromId));
-      const timer = setTimeout(() => {
-        timers.current.delete(timer);
-        land();
-      }, MERGE_GHOST_MS);
-      timers.current.add(timer);
+      armGhostTimer(toast.id, land);
     },
-    [labels],
+    [labels, armGhostTimer],
   );
 
   const dismiss = useCallback((toast: MergeToastData) => {

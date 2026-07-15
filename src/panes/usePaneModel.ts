@@ -302,8 +302,9 @@ export function createMergeSeqTracker(
   };
   const unsubscribe = labels.subscribe(() => {
     const merges = labels.toJSON().merges;
+    if (seen > merges.length) seen = merges.length; // an unmerge (toast Undo) removed one
     for (; seen < merges.length; seen++) {
-      if (!mergeSeqs.has(merges[seen].from)) mergeSeqs.set(merges[seen].from, latestSeq());
+      mergeSeqs.set(merges[seen].from, latestSeq());
     }
   });
   return { mergeSeqs, dispose: unsubscribe };

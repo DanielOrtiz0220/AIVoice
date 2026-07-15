@@ -7,6 +7,7 @@
  * `?source=fixture` — so interactions are tested against the shared label
  * map, not mocks.
  */
+import { StrictMode, useEffect, useRef } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import PanesArea from './PanesArea';
@@ -296,5 +297,62 @@ describe('merge pipeline', () => {
     } finally {
       window.matchMedia = original;
     }
+  });
+
+  it('a merge requested during the first mount effect still lands under StrictMode', () => {
+    // Regression: StrictMode's simulated unmount ran the pipeline's timer
+    // cleanup and dropped the in-flight ghost timer — the source pane stuck
+    // mid-ghost forever and labels.merge() never fired (?source=fixture with
+    // ?instant=1 requests the vendor merge synchronously in the mount effect,
+    // before StrictMode's remount re-runs effects).
+    vi.useFakeTimers();
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    finalTurn(store, 't-A', 'A', 0, 'hello from A');
+    finalTurn(store, 't-B', 'B', 1000, 'hello from B');
+    labels.labelFor('A');
+    labels.labelFor('B');
+
+    function MountMergeHarness() {
+      const model = usePaneModel({ store, labels });
+      const merges = useMergePipeline(labels);
+      const requested = useRef(false);
+      useEffect(() => {
+        // Ref guard mirrors useFixtureSession's playerRef: the merge is
+        // requested ONCE, on the first of StrictMode's double effect runs.
+        if (!requested.current) {
+          requested.current = true;
+          merges.requestMerge('B', 'A', { manual: false });
+        }
+      });
+      return (
+        <PanesArea
+          panes={model.panes}
+          countText=""
+          ghostingIds={merges.ghostingIds}
+          toastSlot={
+            merges.toasts.length > 0
+              ? merges.toasts.map((t) => (
+                  <MergeToast key={t.id} toast={t} onUndo={merges.undo} onDismiss={merges.dismiss} />
+                ))
+              : undefined
+          }
+        />
+      );
+    }
+    render(
+      <StrictMode>
+        <MountMergeHarness />
+      </StrictMode>,
+    );
+
+    act(() => vi.advanceTimersByTime(MERGE_GHOST_MS));
+    // Merge landed: source pane collapsed, overlay updated, toast shown.
+    expect(screen.queryByRole('button', { name: 'Rename Speaker 2' })).toBeNull();
+    expect(document.querySelector('.pane.ghost')).toBeNull();
+    expect(labels.speakers().map((s) => s.speakerId)).toEqual(['A']);
+    expect(screen.getByTestId('merge-toast').textContent).toContain(
+      'Speaker 2 merged into Speaker 1',
+    );
   });
 });
