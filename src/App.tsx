@@ -2,6 +2,9 @@ import { useMemo, type ReactNode } from 'react';
 import RecordButton from './components/RecordButton';
 import CopilotSidebar from './components/copilot/CopilotSidebar';
 import DownloadTranscriptButton from './components/DownloadTranscriptButton';
+import ExportSessionButton from './components/ExportSessionButton';
+import ImportSessionButton from './components/ImportSessionButton';
+import ResumePrompt from './components/ResumePrompt';
 import PanesArea from './panes/PanesArea';
 import TailStrip from './panes/TailStrip';
 import MergeToast from './panes/MergeToast';
@@ -109,31 +112,40 @@ function AppShell() {
       <div className="main">
         <Topbar
           downloadSlot={
-            store && labels && startedAt !== null ? (
-              <DownloadTranscriptButton
-                store={store}
-                labels={labels}
-                startedAt={startedAt}
-                durationMs={durationMs ?? undefined}
-              />
-            ) : (
-              <button type="button" className="icon-btn" disabled aria-label="Download transcript">
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+            <>
+              {store && labels && startedAt !== null ? (
+                <DownloadTranscriptButton
+                  store={store}
+                  labels={labels}
+                  startedAt={startedAt}
+                  durationMs={durationMs ?? undefined}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled
+                  aria-label="Download transcript"
                 >
-                  <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
-                </svg>
-                Download
-              </button>
-            )
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
+                  </svg>
+                  Download
+                </button>
+              )}
+              <ExportSessionButton />
+              <ImportSessionButton />
+            </>
           }
         />
         <PanesArea
@@ -169,8 +181,14 @@ function AppShell() {
         />
       </div>
       <aside className="sidebar" aria-label="Copilot sidebar">
-        <CopilotSidebar key={sessionId ?? 'no-session'} transcriptSource={transcriptSource} />
+        <CopilotSidebar
+          key={sessionId ?? 'no-session'}
+          transcriptSource={transcriptSource}
+          initialMessages={session.initialCopilotMessages ?? undefined}
+          onHistoryChange={session.onCopilotHistoryChange}
+        />
       </aside>
+      <ResumePrompt />
     </div>
   );
 }
