@@ -8,3 +8,6 @@ declare module '*?raw' {
   const content: string;
   export default content;
 }
+
+// Plain CSS side-effect imports (Vite handles them; TS just needs the shape).
+declare module '*.css';
