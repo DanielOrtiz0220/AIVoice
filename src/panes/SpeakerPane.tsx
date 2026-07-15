@@ -7,6 +7,7 @@
  * rename/merge interactions (Task 11) plug in behind these props.
  */
 import TranscriptLine, { type TranscriptLineData } from './TranscriptLine';
+import { useAutoFollow } from './useAutoFollow';
 
 export interface SpeakerPaneData {
   speakerId: string;
@@ -29,6 +30,11 @@ export function speakerAccentVar(accentIndex: number): string {
 
 export default function SpeakerPane({ pane }: { pane: SpeakerPaneData }) {
   const swatch = speakerAccentVar(pane.accentIndex);
+  // Auto-follow: pinned to the bottom while following; recompute whenever
+  // the rendered content changes (line count + last line's text).
+  const lastLine = pane.lines[pane.lines.length - 1];
+  const contentKey = `${pane.lines.length}:${lastLine ? lastLine.segments.map((s) => s.text).join(' ') : ''}`;
+  const follow = useAutoFollow<HTMLDivElement>(contentKey);
   return (
     <div className="pane" data-speaker-id={pane.speakerId}>
       <div className="pane-head">
@@ -45,11 +51,22 @@ export default function SpeakerPane({ pane }: { pane: SpeakerPaneData }) {
           </svg>
         </button>
       </div>
-      <div className="pane-body" role="log" aria-label={`${pane.name} transcript`}>
+      <div
+        className="pane-body"
+        role="log"
+        aria-label={`${pane.name} transcript`}
+        ref={follow.ref}
+        onScroll={follow.onScroll}
+      >
         {pane.lines.map((line) => (
           <TranscriptLine key={line.id} line={line} />
         ))}
       </div>
+      {follow.following && (
+        <span className="auto-follow" aria-hidden="true">
+          ↓ following
+        </span>
+      )}
     </div>
   );
 }
