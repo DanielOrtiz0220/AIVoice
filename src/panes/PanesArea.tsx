@@ -16,8 +16,16 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import SpeakerPane, { type SpeakerPaneData } from './SpeakerPane';
+import type { PaneMenuTarget } from './PaneMenu';
 
 export type EmptyStateKind = 'idle' | 'listening';
+
+export interface PanesInteractions {
+  /** Save a rename to the shared label map. */
+  onRename: (speakerId: string, label: string) => void;
+  /** Manual merge: `fromId` pane INTO `intoId` pane. */
+  onMergeInto: (fromId: string, intoId: string) => void;
+}
 
 export interface PanesAreaProps {
   panes: SpeakerPaneData[];
@@ -29,6 +37,10 @@ export interface PanesAreaProps {
   tailSlot?: ReactNode;
   /** Toast slot — portaled to a fixed bottom-center wrap (Task 11's MergeToast). */
   toastSlot?: ReactNode;
+  /** Rename/merge handlers (Task 11); omitted → presentational panes. */
+  interactions?: PanesInteractions;
+  /** Speaker ids currently ghosting (merge collapse animation). */
+  ghostingIds?: ReadonlySet<string>;
 }
 
 function MicOrb() {
@@ -97,7 +109,13 @@ export default function PanesArea({
   emptyState = 'idle',
   tailSlot,
   toastSlot,
+  interactions,
+  ghostingIds,
 }: PanesAreaProps) {
+  const menuTargetsFor = (speakerId: string): PaneMenuTarget[] =>
+    panes
+      .filter((p) => p.speakerId !== speakerId)
+      .map((p) => ({ speakerId: p.speakerId, name: p.name, accentIndex: p.accentIndex }));
   return (
     <div className="work">
       <div className="work-head">
@@ -110,7 +128,20 @@ export default function PanesArea({
         <div className="panes-scroll">
           <div className="panes" data-testid="speaker-panes-grid">
             {panes.map((pane) => (
-              <SpeakerPane key={pane.speakerId} pane={pane} />
+              <SpeakerPane
+                key={pane.speakerId}
+                pane={pane}
+                ghosting={ghostingIds?.has(pane.speakerId) ?? false}
+                interactions={
+                  interactions
+                    ? {
+                        mergeTargets: menuTargetsFor(pane.speakerId),
+                        onRename: interactions.onRename,
+                        onMergeInto: interactions.onMergeInto,
+                      }
+                    : undefined
+                }
+              />
             ))}
           </div>
           {tailSlot}

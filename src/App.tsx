@@ -3,6 +3,8 @@ import RecordButton from './components/RecordButton';
 import CopilotSidebar from './components/CopilotSidebar';
 import PanesArea from './panes/PanesArea';
 import TailStrip from './panes/TailStrip';
+import MergeToast from './panes/MergeToast';
+import { useMergePipeline, type MergePipeline } from './panes/useMergePipeline';
 import type { SpeakerPaneData } from './panes/SpeakerPane';
 import { usePaneModel, EMPTY_PANE_MODEL } from './panes/usePaneModel';
 import { useLiveSession, type LiveSession, type LiveState } from './live/useLiveSession';
@@ -60,30 +62,47 @@ export interface FixtureSession {
   version: number;
 }
 
-function useFixtureSession(): FixtureSession {
+function useFixtureSession(
+  /** Vendor `speaker-merge` events route here (shared merge pipeline). */
+  handleMergeRef: React.MutableRefObject<((fromId: string, intoId: string) => void) | null>,
+): FixtureSession {
   const [state, setState] = useState<LiveState>('idle');
   const [version, bump] = useReducer((x: number) => x + 1, 0);
   const playerRef = useRef<FixturePlayer | null>(null);
+  // Store + labels are created EAGERLY so consumers (pane model, merge
+  // pipeline) hold them from the first render — instant playback dispatches
+  // events synchronously inside the mount effect.
+  const active = resolveSource(window.location.search).source === 'fixture';
   const storeRef = useRef<TranscriptStore | null>(null);
   const labelsRef = useRef<SpeakerLabelMap | null>(null);
+  if (active && !storeRef.current) {
+    storeRef.current = createTranscriptStore();
+    labelsRef.current = createSpeakerLabelMap();
+  }
 
   const start = useCallback(async () => {
-    if (playerRef.current && !playerRef.current.isDone()) {
-      playerRef.current.play();
+    if (playerRef.current) {
+      playerRef.current.play(); // resume (no-op when done)
       setState('recording');
       return;
     }
     const { speed, instant } = resolveSource(window.location.search);
-    const store = createTranscriptStore();
-    const labels = createSpeakerLabelMap();
-    storeRef.current = store;
-    labelsRef.current = labels;
-    const player = createFixturePlayer({ store, labels, speed, onEvent: () => bump() });
+    const player = createFixturePlayer({
+      store: storeRef.current!,
+      labels: labelsRef.current!,
+      speed,
+      onEvent: () => bump(),
+      handleMerge: (fromId, intoId) => {
+        const handler = handleMergeRef.current;
+        if (handler) handler(fromId, intoId);
+        else labelsRef.current!.merge(fromId, intoId);
+      },
+    });
     playerRef.current = player;
     setState('recording');
     if (instant) player.instant();
     else player.play();
-  }, []);
+  }, [handleMergeRef]);
 
   const stop = useCallback(async () => {
     playerRef.current?.pause();
@@ -92,7 +111,6 @@ function useFixtureSession(): FixtureSession {
 
   // Auto-start on mount: `?source=fixture` is a mic-less demo — playback
   // begins immediately (Stop pauses, Record resumes).
-  const active = resolveSource(window.location.search).source === 'fixture';
   useEffect(() => {
     if (active) void start();
   }, [active, start]);
@@ -141,9 +159,16 @@ export default function App() {
   // unconditionally and we pick one — no conditional-hook hazard.
   const isFixture = resolveSource(window.location.search).source === 'fixture';
   const live = useLiveSession();
-  const fixture = useFixtureSession();
+  // Vendor merges dispatched by the FixturePlayer route into the merge
+  // pipeline created below (ref breaks the hook-order cycle).
+  const handleMergeRef = useRef<((fromId: string, intoId: string) => void) | null>(null);
+  const fixture = useFixtureSession(handleMergeRef);
   const session = isFixture ? fixture.session : live;
   const recording = session.state === 'recording' || session.state === 'connecting';
+
+  // ONE merge pipeline for vendor + manual merges (Task 11).
+  const merges: MergePipeline = useMergePipeline(fixture.labels);
+  handleMergeRef.current = (fromId, intoId) => merges.requestMerge(fromId, intoId, { manual: false });
 
   // Real pane model (Task 10) over the fixture's store + label map.
   const fixtureModel = usePaneModel({
@@ -194,6 +219,28 @@ export default function App() {
           }
           emptyState={recording ? 'listening' : 'idle'}
           tailSlot={tailSlot}
+          interactions={
+            isFixture && fixture.labels
+              ? {
+                  onRename: (speakerId, label) => fixture.labels!.rename(speakerId, label),
+                  onMergeInto: (fromId, intoId) =>
+                    merges.requestMerge(fromId, intoId, { manual: true }),
+                }
+              : undefined
+          }
+          ghostingIds={merges.ghostingIds}
+          toastSlot={
+            merges.toasts.length > 0
+              ? merges.toasts.map((toast) => (
+                  <MergeToast
+                    key={toast.id}
+                    toast={toast}
+                    onUndo={merges.undo}
+                    onDismiss={merges.dismiss}
+                  />
+                ))
+              : undefined
+          }
         />
       </div>
       <aside className="sidebar" aria-label="Copilot sidebar">

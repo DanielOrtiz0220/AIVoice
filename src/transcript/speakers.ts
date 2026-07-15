@@ -14,6 +14,7 @@ export interface SpeakerLabelMap {
   labelFor(speakerId: string | null): string; // null/unknown → "Speaker ?"
   rename(speakerId: string, label: string): void; // overlay; never touches store
   merge(fromId: string, intoId: string): void; // overlay; manual + vendor merges
+  unmerge(fromId: string, intoId: string): void; // revert of the most recent matching merge (toast Undo)
   relabel(fromId: string, toId: string): void; // vendor id retirement; pane identity survives
   speakers(): Array<{ speakerId: string; label: string }>; // first-appearance order
   subscribe(fn: () => void): () => void;
@@ -88,6 +89,17 @@ export function createSpeakerLabelMap(
       ensureRegistered(intoId);
       merges.push({ from: fromId, into: intoId });
       notify();
+    },
+    unmerge(fromId, intoId) {
+      // Toast Undo (AIV-19): remove the MOST RECENT matching merge from the
+      // overlay — the from-speaker's own label (incl. renames) reappears.
+      for (let i = merges.length - 1; i >= 0; i--) {
+        if (merges[i].from === fromId && merges[i].into === intoId) {
+          merges.splice(i, 1);
+          notify();
+          return;
+        }
+      }
     },
     relabel(fromId, toId) {
       if (fromId === toId) return;

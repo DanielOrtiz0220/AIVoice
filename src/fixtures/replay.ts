@@ -31,6 +31,12 @@ export interface FixturePlayerOptions {
   speed?: number;
   /** Called after each event is applied (session/error only surface here). */
   onEvent?: (e: TranscriptEvent) => void;
+  /**
+   * Vendor `speaker-merge` handler override (AIV-19 Task 11): when set,
+   * merge events route HERE instead of `labels.merge()` directly, so vendor
+   * merges share the manual-merge pipeline (ghost collapse + toast).
+   */
+  handleMerge?: (fromId: string, intoId: string) => void;
 }
 
 export interface FixturePlayer {
@@ -103,7 +109,8 @@ export function createFixturePlayer(opts: FixturePlayerOptions): FixturePlayer {
       }
       // Identity events → label-map overlay only (never store deltas).
       case 'speaker-merge':
-        labels.merge(event.fromId, event.intoId);
+        if (opts.handleMerge) opts.handleMerge(event.fromId, event.intoId);
+        else labels.merge(event.fromId, event.intoId);
         break;
       case 'speaker-relabel':
         labels.relabel(event.fromId, event.toId);
