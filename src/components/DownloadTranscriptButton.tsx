@@ -8,8 +8,8 @@
  * Filename: `aivoice-transcript-<ISO>.md` (colons replaced with `-` so the
  * name is valid on every filesystem).
  *
- * NOT mounted yet — the AIV-23 integration task wires it into the topbar
- * Download slot with the SessionProvider's store/labels/meta.
+ * Mounted in the topbar Download slot (AIV-23) with the SessionProvider's
+ * store/labels/meta; `icon-btn` markup matches the design mockups.
  */
 import { useSyncExternalStore } from 'react';
 import type { TranscriptStore } from '../transcript/store';
@@ -60,11 +60,25 @@ export default function DownloadTranscriptButton({
   return (
     <button
       type="button"
+      className="icon-btn"
       aria-label="Download transcript"
       disabled={deltaCount === 0}
       onClick={handleDownload}
     >
-      ↓ Download
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
+      </svg>
+      Download
     </button>
   );
 }

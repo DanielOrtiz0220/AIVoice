@@ -1,130 +1,35 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import RecordButton from './components/RecordButton';
-import CopilotSidebar from './components/CopilotSidebar';
+import CopilotSidebar from './components/copilot/CopilotSidebar';
+import DownloadTranscriptButton from './components/DownloadTranscriptButton';
 import PanesArea from './panes/PanesArea';
 import TailStrip from './panes/TailStrip';
 import MergeToast from './panes/MergeToast';
 import { useMergePipeline, type MergePipeline } from './panes/useMergePipeline';
-import type { SpeakerPaneData } from './panes/SpeakerPane';
-import { usePaneModel, EMPTY_PANE_MODEL } from './panes/usePaneModel';
-import { useLiveSession, type LiveSession, type LiveState } from './live/useLiveSession';
-import { resolveSource } from './vendor/selectSource';
-import { createTranscriptStore, type TranscriptStore } from './transcript/store';
-import { createSpeakerLabelMap, type SpeakerLabelMap } from './transcript/speakers';
-import type { TranscriptWord } from './vendor/types';
-import { createFixturePlayer, type FixturePlayer } from './fixtures/replay';
+import { usePaneModel } from './panes/usePaneModel';
+import { SessionProvider, useSession } from './session/SessionProvider';
+import { createLiveSource } from './copilot/liveSource';
+import type { TranscriptSource } from './copilot/types';
+import type { RepairResult } from './repair/batch-repair';
 
 /**
  * App shell per the design mockups (main-*.html): `.app` grid with the main
  * column (topbar + `.work` panes area) and a fixed 388px copilot aside.
  *
- * `?source=fixture` drives the REAL pane model (Task 10's usePaneModel over
- * the store + label map): panes appear on first FINALIZED word, PENDING
- * material renders in the tail strip, merges/relabels fold through the
- * label-map overlay. The live path still uses the crude Task 7 serialized
- * bridge until the AIV-23 SessionProvider lands.
+ * Everything hangs off the AIV-23 SessionProvider: the pane model folds the
+ * session's store + label overlay (+ in-flight partials), the copilot reads
+ * the live transcript source (fresh history per sessionId), and the topbar
+ * hosts the record cluster with the Download slot. Source selection
+ * (?source=live|replay|fixture) lives inside the provider.
  */
 
-/**
- * CRUDE serialized→panes mapping (Task 7 bridge, live path only — replaced
- * by the AIV-23 SessionProvider): groups "Label: text" lines by label.
- */
-export function panesFromSerialized(serialized: string): SpeakerPaneData[] {
-  const panes = new Map<string, SpeakerPaneData>();
-  if (!serialized) return [];
-  serialized.split('\n').forEach((line, i) => {
-    const sep = line.indexOf(': ');
-    const name = sep > 0 ? line.slice(0, sep) : 'Speaker ?';
-    const text = sep > 0 ? line.slice(sep + 2) : line;
-    let pane = panes.get(name);
-    if (!pane) {
-      pane = { speakerId: name, name, accentIndex: panes.size + 1, lines: [] };
-      panes.set(name, pane);
-    }
-    pane.lines.push({ id: `l${i}`, segments: [{ text }] });
-  });
-  return [...panes.values()];
-}
+/** Empty source for the pre-first-session copilot (store not built yet). */
+const EMPTY_SOURCE: TranscriptSource = {
+  entries: () => [],
+  labels: { labelFor: () => 'Speaker ?' },
+};
 
-/**
- * `?source=fixture` session (Tasks 9/10): plays the committed demo
- * conversation into a real store + label map and exposes them for the pane
- * model. Record = play, Stop = pause. Honors `?speed=` and `?instant=1`.
- * Replaced by the AIV-23 SessionProvider, which consumes resolveSource()
- * for all three sources.
- */
-export interface FixtureSession {
-  session: LiveSession;
-  store: TranscriptStore | null;
-  labels: SpeakerLabelMap | null;
-  partials?: ReadonlyMap<string, readonly TranscriptWord[]>;
-  /** Bumped on every applied fixture event (partials mutate in place). */
-  version: number;
-}
-
-function useFixtureSession(
-  /** Vendor `speaker-merge` events route here (shared merge pipeline). */
-  handleMergeRef: React.MutableRefObject<((fromId: string, intoId: string) => void) | null>,
-): FixtureSession {
-  const [state, setState] = useState<LiveState>('idle');
-  const [version, bump] = useReducer((x: number) => x + 1, 0);
-  const playerRef = useRef<FixturePlayer | null>(null);
-  // Store + labels are created EAGERLY so consumers (pane model, merge
-  // pipeline) hold them from the first render — instant playback dispatches
-  // events synchronously inside the mount effect.
-  const active = resolveSource(window.location.search).source === 'fixture';
-  const storeRef = useRef<TranscriptStore | null>(null);
-  const labelsRef = useRef<SpeakerLabelMap | null>(null);
-  if (active && !storeRef.current) {
-    storeRef.current = createTranscriptStore();
-    labelsRef.current = createSpeakerLabelMap();
-  }
-
-  const start = useCallback(async () => {
-    if (playerRef.current) {
-      playerRef.current.play(); // resume (no-op when done)
-      setState('recording');
-      return;
-    }
-    const { speed, instant } = resolveSource(window.location.search);
-    const player = createFixturePlayer({
-      store: storeRef.current!,
-      labels: labelsRef.current!,
-      speed,
-      onEvent: () => bump(),
-      handleMerge: (fromId, intoId) => {
-        const handler = handleMergeRef.current;
-        if (handler) handler(fromId, intoId);
-        else labelsRef.current!.merge(fromId, intoId);
-      },
-    });
-    playerRef.current = player;
-    setState('recording');
-    if (instant) player.instant();
-    else player.play();
-  }, [handleMergeRef]);
-
-  const stop = useCallback(async () => {
-    playerRef.current?.pause();
-    setState('idle');
-  }, []);
-
-  // Auto-start on mount: `?source=fixture` is a mic-less demo — playback
-  // begins immediately (Stop pauses, Record resumes).
-  useEffect(() => {
-    if (active) void start();
-  }, [active, start]);
-
-  return {
-    session: { state, error: null, serialized: '', pendingLines: [], start, stop },
-    store: storeRef.current,
-    labels: labelsRef.current,
-    partials: playerRef.current?.partials(),
-    version,
-  };
-}
-
-function Topbar({ session }: { session: LiveSession }) {
+function Topbar({ downloadSlot }: { downloadSlot?: ReactNode }) {
   return (
     <div className="topbar">
       <div className="brand">
@@ -148,81 +53,98 @@ function Topbar({ session }: { session: LiveSession }) {
       </div>
       <div className="spacer" />
       <div className="rec-cluster">
-        <RecordButton session={session} />
+        <RecordButton downloadSlot={downloadSlot} />
       </div>
     </div>
   );
 }
 
-export default function App() {
-  // Source is fixed for the page's lifetime (URL param), so both hooks run
-  // unconditionally and we pick one — no conditional-hook hazard.
-  const isFixture = resolveSource(window.location.search).source === 'fixture';
-  const live = useLiveSession();
-  // Vendor merges dispatched by the FixturePlayer route into the merge
-  // pipeline created below (ref breaks the hook-order cycle).
-  const handleMergeRef = useRef<((fromId: string, intoId: string) => void) | null>(null);
-  const fixture = useFixtureSession(handleMergeRef);
-  const session = isFixture ? fixture.session : live;
-  const recording = session.state === 'recording' || session.state === 'connecting';
-
-  // ONE merge pipeline for vendor + manual merges (Task 11).
-  const merges: MergePipeline = useMergePipeline(fixture.labels);
-  handleMergeRef.current = (fromId, intoId) => merges.requestMerge(fromId, intoId, { manual: false });
-
-  // Real pane model (Task 10) over the fixture's store + label map.
-  const fixtureModel = usePaneModel({
-    store: fixture.store,
-    labels: fixture.labels,
-    partials: fixture.partials,
-    version: fixture.version,
-  });
-  const model = isFixture ? fixtureModel : EMPTY_PANE_MODEL;
-
-  // Live path: crude serialized bridge until AIV-23.
-  const panes = isFixture ? model.panes : panesFromSerialized(live.serialized);
-
-  const tailSlot = isFixture ? (
-    model.tail.length > 0 ? <TailStrip words={model.tail} /> : undefined
-  ) : live.pendingLines.length > 0 ? (
-    <div className="tail" aria-label="Words awaiting speaker attribution">
-      <span className="tail-label">
-        attributing
-        <span className="tail-dots">
-          <i />
-          <i />
-          <i />
-        </span>
-      </span>
-      <span className="pending">
-        {live.pendingLines.map((line, i) => (
-          <span className="w" key={i}>
-            {line}{' '}
-          </span>
-        ))}
-      </span>
+/** Batch-repair outcome from the last Stop (AIV-25) — non-blocking notice. */
+function RepairNotice({ notice }: { notice: RepairResult }) {
+  const text =
+    notice.status === 'applied'
+      ? `Transcript refined: ${notice.speakerCorrections} speaker + ${notice.textCorrections} text correction(s) from the batch pass.`
+      : notice.status === 'no-changes'
+        ? 'Batch pass confirmed the live transcript — no corrections needed.'
+        : `Batch repair unavailable: ${notice.message}`;
+  return (
+    <div className="toast" role="status" data-testid="repair-notice">
+      <span className="msg">{text}</span>
     </div>
-  ) : undefined;
+  );
+}
+
+function AppShell() {
+  const session = useSession();
+  const { phase, store, labels, partials, version, sessionId, startedAt, durationMs } = session;
+  const recording = phase === 'recording' || phase === 'connecting';
+
+  // ONE merge pipeline for vendor + manual merges (AIV-19 Task 11); vendor
+  // speaker-merge events route here through the provider's ref.
+  const merges: MergePipeline = useMergePipeline(labels);
+  session.vendorMergeRef.current = (fromId, intoId) =>
+    merges.requestMerge(fromId, intoId, { manual: false });
+
+  // Real pane model (Task 10) over the session's store + label overlay.
+  const model = usePaneModel({ store, labels, partials, version });
+
+  // Copilot reads the live transcript; keyed by sessionId so Start mounts a
+  // fresh sidebar (empty history) while Stop retains the current one.
+  const transcriptSource = useMemo(
+    () => (store && labels ? createLiveSource(store, labels) : EMPTY_SOURCE),
+    [store, labels],
+  );
+
+  const countText =
+    model.panes.length > 0
+      ? phase === 'stopped'
+        ? `${model.panes.length} speakers · final transcript`
+        : `${model.panes.length} discovered${recording ? ' · live' : ''}`
+      : recording
+        ? 'listening…'
+        : 'no session';
 
   return (
     <div className="app">
       <div className="main">
-        <Topbar session={session} />
-        <PanesArea
-          panes={panes}
-          countText={
-            panes.length > 0
-              ? `${panes.length} discovered${recording ? ' · live' : ''}`
-              : recording
-                ? 'listening…'
-                : 'no session'
+        <Topbar
+          downloadSlot={
+            store && labels && startedAt !== null ? (
+              <DownloadTranscriptButton
+                store={store}
+                labels={labels}
+                startedAt={startedAt}
+                durationMs={durationMs ?? undefined}
+              />
+            ) : (
+              <button type="button" className="icon-btn" disabled aria-label="Download transcript">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
+                </svg>
+                Download
+              </button>
+            )
           }
+        />
+        <PanesArea
+          panes={model.panes}
+          countText={countText}
           emptyState={recording ? 'listening' : 'idle'}
-          tailSlot={tailSlot}
+          tailSlot={model.tail.length > 0 ? <TailStrip words={model.tail} /> : undefined}
           interactions={
-            isFixture && fixture.labels
+            labels
               ? {
-                  onRename: (speakerId, label) => fixture.labels!.rename(speakerId, label),
+                  onRename: (speakerId, label) => labels.rename(speakerId, label),
                   onMergeInto: (fromId, intoId) =>
                     merges.requestMerge(fromId, intoId, { manual: true }),
                 }
@@ -230,22 +152,33 @@ export default function App() {
           }
           ghostingIds={merges.ghostingIds}
           toastSlot={
-            merges.toasts.length > 0
-              ? merges.toasts.map((toast) => (
+            merges.toasts.length > 0 || session.repairNotice ? (
+              <>
+                {merges.toasts.map((toast) => (
                   <MergeToast
                     key={toast.id}
                     toast={toast}
                     onUndo={merges.undo}
                     onDismiss={merges.dismiss}
                   />
-                ))
-              : undefined
+                ))}
+                {session.repairNotice && <RepairNotice notice={session.repairNotice} />}
+              </>
+            ) : undefined
           }
         />
       </div>
       <aside className="sidebar" aria-label="Copilot sidebar">
-        <CopilotSidebar />
+        <CopilotSidebar key={sessionId ?? 'no-session'} transcriptSource={transcriptSource} />
       </aside>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <SessionProvider>
+      <AppShell />
+    </SessionProvider>
   );
 }
