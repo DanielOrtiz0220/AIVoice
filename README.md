@@ -48,6 +48,28 @@ Established by streaming the bundled two-voice 16 kHz PCM fixture (`fixtures/aud
 
 All of these live only in `src/vendor/assemblyai.ts`, `server/index.ts` and `scripts/` — consumers see the vendor-neutral `TranscriptEvent` union.
 
+### Live wire findings — Speechmatics (verified 2026-07-15, AIV-25 bake-off)
+
+Established with the real key via `npm run bakeoff` (168 s, 3-voice fixture) against `wss://eu2.rt.speechmatics.com/v2`:
+
+- **JWT mint:** `POST https://mp.speechmatics.com/v1/api_keys?type=rt` with `Authorization: Bearer <long-lived key>` and body `{"ttl": <seconds>}` returns **201 `{ apikey_id, key_value }`**; `key_value` is the JWT and goes on the WS URL as `?jwt=…`. Exposed to clients as `POST /api/speechmatics-token`.
+- **Handshake:** client sends `StartRecognition` after socket open; server acks with `RecognitionStarted { id }` before accepting audio. Audio is raw binary frames (no JSON envelope); shutdown is `EndOfStream { last_seq_no }` → `EndOfTranscript`.
+- **Config accepted:** `transcription_config { language:'en', enable_partials:true, max_delay:1, max_delay_mode:'flexible', diarization:'speaker' }` — `max_delay:1` is pinned for the bake-off (default 4 s is too slow for a latency comparison).
+- **Per-word speaker field:** `results[].alternatives[0].speaker` with labels **`S1`, `S2`, `S3`, …** (`UU` = unidentified, mapped to PENDING). Timestamps are **seconds** (converted to ms in the adapter). Punctuation arrives as separate `type:'punctuation'` results with `attaches_to:'previous'`.
+- **Cadence:** finals arrive word-by-word (~325 `AddTranscript` messages for 457 words) rather than per-utterance; the diarization was flawless on the TTS fixture (100% word attribution, 3/3 speakers).
+
+Soniox (`src/vendor/soniox.ts`) is built to the public docs and unit-tested against canned message fixtures only — **no key was provisioned (user decision), so its field names are unverified live** and `npm run bakeoff` renders it as SKIPPED.
+
+## Vendor bake-off (AIV-25)
+
+`npm run bakeoff` paces `fixtures/bakeoff/reference.wav` (16 kHz mono, ~2.8 min, 3 distinct ElevenLabs voices, ground truth exact by construction in `fixtures/bakeoff/reference.json`) through each adapter at real time and writes `docs/bakeoff-report.md`. Latest live run (2026-07-15):
+
+| Vendor | Word attribution accuracy | Speakers | Final-word latency median / p90 |
+|---|---|---|---|
+| AssemblyAI (universal-3-5-pro) | 97.1% | 3/3 | 4677 ms / 8104 ms |
+| Speechmatics (RT, max_delay 1 s) | 100% | 3/3 | 1051 ms / 1325 ms |
+| Soniox (stt-rt-v5) | SKIPPED (no API key) | — | — |
+
 ## Architecture & contracts
 
 ```
