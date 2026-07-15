@@ -70,6 +70,25 @@ Soniox (`src/vendor/soniox.ts`) is built to the public docs and unit-tested agai
 | Speechmatics (RT, max_delay 1 s) | 100% | 3/3 | 1051 ms / 1325 ms |
 | Soniox (stt-rt-v5) | SKIPPED (no API key) | — | — |
 
+## Batch diarization repair (AIV-25, Task 22)
+
+After a session stops, the full buffered audio is re-transcribed with the **ElevenLabs Scribe v2 BATCH endpoint** (Scribe v2 *realtime* does not support diarization) and the result is diffed against the live transcript. Corrections land as newly appended `speaker-correction` / `text-correction {origin:'batch-repair'}` deltas — the append-only store is never mutated, so panes, copilot and export all pick up the fix with no interface change.
+
+Wire contract (verified live 2026-07-15):
+
+- `POST https://api.elevenlabs.io/v1/speech-to-text`, header `xi-api-key: <key>`, multipart fields `file=<wav>`, `model_id=scribe_v2`, `diarize=true`, `timestamps_granularity=word`.
+- 200 response: `{ language_code, language_probability, text, words[], transcription_id, audio_duration_secs }`; `words[]` entries are `{ text, start, end, type, speaker_id, logprob }` with timestamps in **seconds**, `type` `word`/`spacing` (spacing carries the whitespace between words), `speaker_id` `speaker_0`, `speaker_1`, ….
+
+Pieces:
+
+- `src/audio/session-buffer.ts` — tees the 16 kHz Int16 capture frames into memory (~1.9 MB/min, fine for a PoC); `toWavBlob()` emits the canonical 44-byte RIFF header + PCM.
+- `server/index.ts` `POST /api/repair` — accepts the multipart WAV and forwards it to ElevenLabs server-side (the key never reaches the browser). Vendor errors come back as typed JSON, never a crash.
+- `src/repair/diff.ts` — pure: normalizes both transcripts, aligns live↔batch words by timestamp overlap (order-preserving token-match fallback for clock drift), majority-votes a batch-speaker→live-speakerId map, and emits corrections only where attribution differs or text differs materially (whitespace/punctuation/case-insensitive). Zero deltas when the transcripts agree.
+- `src/repair/batch-repair.ts` — `runBatchRepair({wavBlob, store})`: upload → diff → append; fail-soft (`{status:'error'}` notice, transcript untouched).
+- `fixtures/repair/*.json` — committed fixture pair for the diff tests: a trimmed **real** Scribe v2 response for the first 61 s of `fixtures/bakeoff/reference.wav` plus a derived live-style transcript with seeded divergences.
+
+**Integration point (Task 19 — session controller):** on Start create `createSessionBuffer()` and tee every capture frame into it; on Stop, when `buffer.durationMs() >= MIN_REPAIR_AUDIO_MS` (5 s), call `runBatchRepair({wavBlob: buffer.toWavBlob(), store})` and surface the returned notice; on Restart call `buffer.clear()`. Until Task 19 lands, the crude Task 7 wiring in `src/live/useLiveSession.ts` does exactly this (see `repairNotice`).
+
 ## Architecture & contracts
 
 ```
