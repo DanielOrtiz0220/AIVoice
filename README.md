@@ -1,0 +1,58 @@
+# AIVoice
+
+AIVoice is a browser-based proof of concept for real-time, multi-speaker transcription with an AI copilot grounded in the live transcript. Press one button and all room audio is recorded and transcribed live with speaker diarization (automatically labeling who said what) across multiple languages, including speakers who switch languages mid-sentence. Each speaker discovered in the audio gets their own pane in the user interface. A right-hand sidebar, styled like an AI chat panel, offers a "What are your thoughts?" button that runs an automatic prompt answering the latest proposal in the conversation, plus a free-form chat input - both grounded in the full rolling transcript.
+
+## Status
+
+Planning / pre-code. Research is complete, a vendor has been chosen, and the build has not started. Issues and planning live in a Linear workspace, not GitHub issues.
+
+## The proof of concept
+
+The goal is a single HTML page with one record button. When recording starts, room audio is captured and streamed to a transcription service. As the service discovers distinct speakers, a pane appears in the UI for each one, showing that speaker's transcript as it arrives. A sidebar copilot sits alongside the panes, chat-style, with a one-click "What are your thoughts?" prompt that reacts to the latest proposal on the table, and a free-form input for anything else. Both the panes and the copilot are driven by the same rolling transcript, so the copilot always has full context of the conversation so far.
+
+## High-level design
+
+- **Audio capture**: `getUserMedia` to an `AudioWorklet` to 16 kHz Int16 pulse-code modulation frames, streamed over a WebSocket to the transcription vendor. Authentication uses short-lived temporary tokens minted by a roughly 10-line token server, so no API key ever ships to the browser.
+- **Transcription**: AssemblyAI Universal-3.5 Pro streaming, the chosen starting vendor (see "Why AssemblyAI Universal-3.5 Pro" below). It sits behind a thin vendor adapter interface so Soniox or Speechmatics can be swapped in within about a day for a bake-off.
+- **Transcript model**: append-only. Diarization corrections and finalized text arrive as appended deltas, never as mutations of earlier transcript. This keeps the Claude prompt cache prefix stable and cheap.
+- **Speaker panes**: keyed by mutable speaker identifiers. Streaming diarization labels are estimates that converge over time, so the UI has to support merging and relabeling panes rather than hard-committing a speaker on the first token.
+- **Copilot sidebar**: Claude API, with a frozen system prompt first and the rolling transcript appended after it. Prompt caching via `cache_control` means repeated turns re-read the transcript at roughly 10 percent of normal input price. The full transcript stays in context - about two hours of conversation is roughly 50,000 to 100,000 tokens - so no retrieval-augmented generation is needed for a single meeting.
+- **Optional second pass**: a cheap batch re-transcription (for example Voxtral Mini Transcribe V2 at $0.003 per minute, or gpt-4o-transcribe-diarize at $0.006 per minute) can repair diarization after the fact.
+
+## Why AssemblyAI Universal-3.5 Pro
+
+- Streaming diarization with per-word speaker labels, including a PENDING label pattern while the model is still unsure. This has been in beta since March 2026 and was the make-or-break filter - most vendors fail it outright.
+- Mid-sentence code-switching across 18 languages in a single stream.
+- $50 in free credits, then roughly $0.57 per hour, billed by socket duration.
+
+Runner-up bake-off candidates are kept behind the adapter for future comparison:
+
+| Vendor | Diarization | Language support | Cost | Caveats |
+|---|---|---|---|---|
+| AssemblyAI Universal-3.5 Pro (chosen) | Per-word speaker labels, PENDING state while unsure | 18 languages, mid-sentence code-switching | ~$0.57/hour after $50 free credit | Beta since March 2026 |
+| Soniox stt-rt-v5 | Per-token speaker and language labels, up to 15 speakers | 60+ languages | ~$0.12/hour all-in | No free tier since October 2025; very small company |
+| Speechmatics | No speaker cap | Code-switching only within fixed bilingual packs | 50 free hours/month | Default `max_delay` of 4 seconds must be lowered to about 1 second for live use |
+
+## Research findings (condensed)
+
+**Solved, adopt don't build**: browser audio capture pipeline; streaming speech-to-text with word-level timestamps; Claude prompt caching for a growing transcript.
+
+**Disqualified vendors and why**:
+- ElevenLabs Scribe v2 Realtime - no realtime diarization; the vendor's own frequently-asked-questions page says it is not a priority. Its batch diarization handles 32 to 48 speakers and survives only as an optional repair pass.
+- Gladia Live - no live diarization.
+- Google Chirp 3 - diarization is batch-only, and streaming is gRPC-only.
+- Deepgram Flux - incompatible with diarization.
+- Web Speech API - no diarization and single-language only.
+
+**Local / open-source alternatives** noted but not chosen for the proof of concept:
+- WhisperLiveKit (bundled proof of concept, 4-speaker cap, needs a GPU)
+- NVIDIA Streaming Sortformer v2.1 with multitalker-parakeet-streaming
+- pyannoteAI Live-1 (generally available July 2026, 8 speakers, sub-300 millisecond latency, diarization only)
+
+**The bottleneck**: single-channel real-time speaker attribution. Labels are mutable estimates that converge over time, not fixed facts assigned once - the entire UI design flows from accepting that.
+
+**Explicit non-goals**:
+- Cross-session speaker identity. Voiceprint matching across meetings is legally radioactive given biometric-privacy class actions and the retirement of Azure and AWS voice identification products, so labels are scoped within a single session only.
+- Overlapping-speech handling beyond tolerating it live and repairing it in the optional batch pass.
+
+**If remote-call audio ever enters scope**: two-stream capture, with `getDisplayMedia` tab audio using `echoCancellation: false` plus `getUserMedia` microphone audio using `echoCancellation: true`. Tab audio capture is Chrome-only.
