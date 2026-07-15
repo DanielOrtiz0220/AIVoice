@@ -1,0 +1,382 @@
+/**
+ * SessionProvider (AIV-23, plan Task 19) — owns the session lifecycle and
+ * exposes it via context to the panes, copilot, download button and record
+ * button. Replaces the crude Task 7 wiring (src/live/useLiveSession.ts).
+ *
+ * Start (from idle/stopped/error — Restart IS Start, clean by construction):
+ *   - constructs a NEW store + label map + partials map + audio buffer
+ *     (docs/adr/0001: no reset() anywhere — restart builds new instances),
+ *   - clears the autosave slot (stub until Task 20) and the repair notice,
+ *   - mints sessionId/startedAt (the copilot remounts on the new sessionId,
+ *     so its history starts empty),
+ *   - starts the event source per resolveSource():
+ *       live    → AssemblyAIAdapter + mic capture (or the ?input=fixture
+ *                 paced-WAV shim for mic-less machines)
+ *       replay  → ReplayAdapter over the committed recorded trace (no audio)
+ *       fixture → FixturePlayer over the demo conversation (?speed,&instant)
+ * Live: `final`/`speaker-correction` events append store deltas; identity
+ *   events (speaker-merge/relabel) go to the label overlay — vendor merges
+ *   route through the shared merge pipeline via `vendorMergeRef`.
+ * Stop: ends capture + adapter, freezes durationMs, RETAINS store/labels/
+ *   copilot; then (live, audio ≥ 5 s) runs the batch diarization repair
+ *   fail-soft and surfaces the notice.
+ */
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+  type MutableRefObject,
+} from 'react';
+import {
+  startCapture,
+  stopCapture,
+  MicrophonePermissionError,
+  type CaptureHandle,
+} from '../audio/capture';
+import { createSessionBuffer, type SessionBuffer } from '../audio/session-buffer';
+import { AssemblyAIAdapter } from '../vendor/assemblyai';
+import { ReplayAdapter, parseTrace } from '../vendor/replay';
+import type { VendorAdapter, TranscriptEvent, TranscriptWord } from '../vendor/types';
+import { resolveSource, type ResolvedSource } from '../vendor/selectSource';
+import { mintAssemblyAIToken } from '../api/client';
+import { createTranscriptStore, type TranscriptStore } from '../transcript/store';
+import { createSpeakerLabelMap, type SpeakerLabelMap } from '../transcript/speakers';
+import { createFixturePlayer, type FixturePlayer } from '../fixtures/replay';
+import { runBatchRepair, MIN_REPAIR_AUDIO_MS, type RepairResult } from '../repair/batch-repair';
+import {
+  INITIAL_SESSION_STATE,
+  applyTranscriptEvent,
+  newSessionId,
+  reduceSession,
+  type SessionControllerEvent,
+  type SessionControllerState,
+  type SessionPhase,
+} from './controller';
+import twoSpeakerProposalRaw from '../../fixtures/recordings/two-speaker-proposal.json?raw';
+
+/** Committed replay traces available to `?source=replay&trace=<name>`. */
+const REPLAY_TRACES: Record<string, string> = {
+  'two-speaker-proposal': twoSpeakerProposalRaw,
+};
+
+/** Single autosave slot — clearing on Start is the Task 20 stub hook. */
+export const AUTOSAVE_SLOT_KEY = 'aivoice.session.v1';
+function clearAutosaveSlot(): void {
+  try {
+    localStorage.removeItem(AUTOSAVE_SLOT_KEY);
+  } catch {
+    /* storage unavailable (SSR/jsdom opt-out) — the stub is best-effort */
+  }
+}
+
+export interface SessionContextValue {
+  phase: SessionPhase;
+  /** Fresh per Start; null before the first session. */
+  sessionId: string | null;
+  startedAt: number | null;
+  /** Frozen after Stop; null while idle/recording (timer derives live). */
+  durationMs: number | null;
+  error: string | null;
+  /** NEW instances per session; null before the first Start. */
+  store: TranscriptStore | null;
+  labels: SpeakerLabelMap | null;
+  /** In-flight PENDING partial turns (mutated in place — see `version`). */
+  partials: ReadonlyMap<string, readonly TranscriptWord[]> | undefined;
+  /** Bumped on every applied source event (partials mutate in place). */
+  version: number;
+  /** Batch-repair outcome from the last Stop (null until one runs). */
+  repairNotice: RepairResult | null;
+  /** Resolved once per page load (?source / ?input / ?trace / ?speed / ?instant). */
+  source: ResolvedSource;
+  /**
+   * Vendor `speaker-merge` routing: the app registers the AIV-19 merge
+   * pipeline here so vendor merges get the ghost-collapse + toast treatment.
+   * Unset → merges land directly in the label overlay.
+   */
+  vendorMergeRef: MutableRefObject<((fromId: string, intoId: string) => void) | null>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+export function useSession(): SessionContextValue {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error('useSession must be used inside <SessionProvider>');
+  return ctx;
+}
+
+/**
+ * Dev shim for mic-less machines (`?source=live&input=fixture`): pace
+ * /fixture.wav (16 kHz mono s16le) through the adapter in 50 ms frames.
+ * The rest of the pipeline (token mint → WS → parser → store) is identical.
+ */
+async function startFixtureInput(onFrame: (frame: Int16Array) => void): Promise<CaptureHandle> {
+  const res = await fetch('/fixture.wav');
+  if (!res.ok) throw new Error(`fixture fetch failed: ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const pcm = new Int16Array(bytes.buffer, 44); // skip 44-byte WAV header
+  let offset = 0;
+  const FRAME = 800;
+  const timer = setInterval(() => {
+    if (offset >= pcm.length) {
+      onFrame(new Int16Array(FRAME)); // trailing silence so turns finalize
+      return;
+    }
+    onFrame(pcm.subarray(offset, Math.min(offset + FRAME, pcm.length)));
+    offset += FRAME;
+  }, 50);
+  return {
+    contextSampleRate: 16000,
+    async stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  // Resolved ONCE per page load — the URL params are fixed for the page's
+  // lifetime, matching the previous App bridge behavior.
+  const [source] = useState<ResolvedSource>(() => resolveSource(window.location.search));
+
+  const [state, setState] = useState<SessionControllerState>(INITIAL_SESSION_STATE);
+  // Synchronous mirror: async flows (stop, adapter callbacks) need the
+  // CURRENT phase, not the last-rendered one.
+  const stateRef = useRef(state);
+  const dispatch = useCallback((event: SessionControllerEvent) => {
+    stateRef.current = reduceSession(stateRef.current, event);
+    setState(stateRef.current);
+  }, []);
+
+  const [version, bumpVersion] = useReducer((x: number) => x + 1, 0);
+  const [repairNotice, setRepairNotice] = useState<RepairResult | null>(null);
+
+  const storeRef = useRef<TranscriptStore | null>(null);
+  const labelsRef = useRef<SpeakerLabelMap | null>(null);
+  const partialsRef = useRef<Map<string, readonly TranscriptWord[]> | null>(null);
+  const bufferRef = useRef<SessionBuffer | null>(null);
+  const adapterRef = useRef<VendorAdapter | null>(null);
+  const captureRef = useRef<CaptureHandle | null>(null);
+  const playerRef = useRef<FixturePlayer | null>(null);
+  const vendorMergeRef = useRef<((fromId: string, intoId: string) => void) | null>(null);
+
+  // `?source=fixture` creates store + labels EAGERLY so consumers hold them
+  // from the first render — instant playback dispatches events synchronously
+  // inside the mount effect (same trick as the previous App bridge).
+  if (source.source === 'fixture' && !storeRef.current) {
+    storeRef.current = createTranscriptStore();
+    labelsRef.current = createSpeakerLabelMap();
+    partialsRef.current = new Map();
+  }
+
+  /** Fresh per-session instances — restart is clean BY CONSTRUCTION. */
+  const constructSession = useCallback(() => {
+    storeRef.current = createTranscriptStore();
+    labelsRef.current = createSpeakerLabelMap();
+    partialsRef.current = new Map();
+    bufferRef.current = createSessionBuffer();
+    setRepairNotice(null);
+    clearAutosaveSlot(); // Task 20 stub: a new session invalidates the slot
+  }, []);
+
+  /** Shared vendor-event handler for the live + replay adapters. */
+  const handleAdapterEvent = useCallback(
+    (e: TranscriptEvent) => {
+      if (e.type === 'session') {
+        if (e.state === 'open') dispatch({ type: 'open' });
+        // closing/closed: lifecycle stays user-driven — a replay trace that
+        // runs out keeps the session recording until Stop, like live silence.
+        return;
+      }
+      if (e.type === 'error') {
+        dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
+        return;
+      }
+      const store = storeRef.current;
+      const labels = labelsRef.current;
+      const partials = partialsRef.current;
+      if (!store || !labels || !partials) return;
+      applyTranscriptEvent(e, {
+        store,
+        labels,
+        partials,
+        onVendorMerge: (fromId, intoId) => {
+          const handler = vendorMergeRef.current;
+          if (handler) handler(fromId, intoId);
+          else labels.merge(fromId, intoId);
+        },
+      });
+      bumpVersion();
+    },
+    [dispatch],
+  );
+
+  const start = useCallback(async (): Promise<void> => {
+    // Fixture demo path: Record after Stop RESUMES the same playback (the
+    // pre-provider bridge behavior, kept for the ?source=fixture demo).
+    if (source.source === 'fixture' && playerRef.current) {
+      dispatch({ type: 'resume' });
+      playerRef.current.play(); // no-op when done
+      return;
+    }
+    const phase = stateRef.current.phase;
+    if (phase !== 'idle' && phase !== 'stopped' && phase !== 'error') return;
+
+    dispatch({ type: 'start', sessionId: newSessionId(), at: Date.now() });
+    if (source.source === 'fixture') {
+      // First start: the eager render-time instances ARE this session's.
+      bufferRef.current = createSessionBuffer();
+      setRepairNotice(null);
+      clearAutosaveSlot();
+    } else {
+      constructSession();
+    }
+
+    if (source.source === 'fixture') {
+      // Synchronous path (no awaits): instant playback must complete inside
+      // the caller's act()/mount effect.
+      const player = createFixturePlayer({
+        store: storeRef.current!,
+        labels: labelsRef.current!,
+        speed: source.speed,
+        onEvent: (e) => {
+          if (e.type === 'partial') partialsRef.current?.set(e.turnId, e.words);
+          if (e.type === 'final') partialsRef.current?.delete(e.turnId);
+          bumpVersion();
+        },
+        handleMerge: (fromId, intoId) => {
+          const handler = vendorMergeRef.current;
+          if (handler) handler(fromId, intoId);
+          else labelsRef.current!.merge(fromId, intoId);
+        },
+      });
+      playerRef.current = player;
+      dispatch({ type: 'open' });
+      if (source.instant) player.instant();
+      else player.play();
+      return;
+    }
+
+    if (source.source === 'replay') {
+      const raw = REPLAY_TRACES[source.traceName];
+      if (!raw) {
+        dispatch({ type: 'error', message: `unknown replay trace: ${source.traceName}`, fatal: true });
+        return;
+      }
+      const adapter = new ReplayAdapter(parseTrace(JSON.parse(raw)), {
+        speed: source.speed,
+        instant: source.instant,
+      });
+      adapterRef.current = adapter;
+      adapter.onEvent(handleAdapterEvent);
+      await adapter.connect(); // emits session open → phase recording
+      return;
+    }
+
+    // live: real AssemblyAI socket + mic (or the paced-WAV input shim).
+    const adapter = new AssemblyAIAdapter();
+    adapterRef.current = adapter;
+    adapter.onEvent(handleAdapterEvent);
+    try {
+      await adapter.connect({
+        sampleRate: 16000,
+        encoding: 'pcm_s16le',
+        getToken: mintAssemblyAIToken, // single-use temp token, minted per connect
+      });
+      const onFrame = (frame: Int16Array) => {
+        bufferRef.current?.append(frame); // tee for the batch repair pass
+        adapter.sendAudio(frame);
+      };
+      captureRef.current =
+        source.audioInput === 'fixture'
+          ? await startFixtureInput(onFrame)
+          : await startCapture(onFrame);
+    } catch (err) {
+      adapterRef.current = null;
+      await adapter.disconnect().catch(() => {});
+      dispatch({
+        type: 'error',
+        message:
+          err instanceof MicrophonePermissionError
+            ? 'Microphone permission denied — allow mic access and try again.'
+            : (err as Error).message,
+        fatal: true,
+      });
+    }
+  }, [source, dispatch, constructSession, handleAdapterEvent]);
+
+  const stop = useCallback(async (): Promise<void> => {
+    const phase = stateRef.current.phase;
+    if (phase !== 'connecting' && phase !== 'recording') return;
+    dispatch({ type: 'stop-requested' });
+
+    if (playerRef.current) {
+      playerRef.current.pause();
+      dispatch({ type: 'stopped', at: Date.now() });
+      return;
+    }
+
+    if (captureRef.current) {
+      await captureRef.current.stop();
+      captureRef.current = null;
+    }
+    await stopCapture();
+    const adapter = adapterRef.current;
+    adapterRef.current = null;
+    if (adapter) await adapter.disconnect();
+    dispatch({ type: 'stopped', at: Date.now() });
+
+    // Batch diarization repair (AIV-25): with ≥ ~5 s of buffered audio,
+    // re-transcribe via ElevenLabs Scribe v2 (server-side /api/repair) and
+    // append corrective deltas. Fail-soft — errors become a notice, the
+    // transcript is untouched.
+    const buffer = bufferRef.current;
+    const store = storeRef.current;
+    if (buffer && store && buffer.durationMs() >= MIN_REPAIR_AUDIO_MS) {
+      const result = await runBatchRepair({ wavBlob: buffer.toWavBlob(), store });
+      setRepairNotice(result);
+      bumpVersion();
+    }
+  }, [dispatch]);
+
+  // `?source=fixture` is a mic-less demo: playback begins on mount
+  // (Stop pauses, Record resumes) — kept from the pre-provider bridge.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (source.source === 'fixture' && !autoStarted.current) {
+      autoStarted.current = true;
+      void start();
+    }
+  }, [source, start]);
+
+  const value = useMemo<SessionContextValue>(
+    () => ({
+      phase: state.phase,
+      sessionId: state.sessionId,
+      startedAt: state.startedAt,
+      durationMs: state.durationMs,
+      error: state.error,
+      store: storeRef.current,
+      labels: labelsRef.current,
+      partials:
+        source.source === 'fixture'
+          ? (playerRef.current?.partials() ?? partialsRef.current ?? undefined)
+          : (partialsRef.current ?? undefined),
+      version,
+      repairNotice,
+      source,
+      vendorMergeRef,
+      start,
+      stop,
+    }),
+    [state, version, repairNotice, source, start, stop],
+  );
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}

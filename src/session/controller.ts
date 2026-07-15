@@ -54,6 +54,8 @@ export type SessionControllerEvent =
   | { type: 'open' } // vendor session established
   | { type: 'stop-requested' }
   | { type: 'stopped'; at: number }
+  /** Fixture-only demo path: un-pause the SAME session (no new store). */
+  | { type: 'resume' }
   | { type: 'error'; message: string; fatal: boolean };
 
 /** Phases from which Start is legal (Restart = Start from stopped/error). */
@@ -87,6 +89,10 @@ export function reduceSession(
         phase: 'stopped',
         durationMs: Math.max(0, event.at - (state.startedAt ?? event.at)),
       };
+    case 'resume':
+      return state.phase === 'stopped'
+        ? { ...state, phase: 'recording', durationMs: null }
+        : state;
     case 'error':
       if (!event.fatal) return { ...state, error: event.message };
       return { ...state, phase: 'error', error: event.message };
