@@ -68,8 +68,10 @@ export class ReplayAdapter implements VendorAdapter {
   ) {
     this.speed = options.speed ?? 1;
     this.instant = options.instant ?? false;
-    this.setTimeoutFn = options.setTimeoutFn ?? setTimeout;
-    this.clearTimeoutFn = options.clearTimeoutFn ?? clearTimeout;
+    // Bind the global timers: calling window.setTimeout with `this` set to the
+    // adapter instance throws "Illegal invocation" in real browsers.
+    this.setTimeoutFn = options.setTimeoutFn ?? setTimeout.bind(globalThis);
+    this.clearTimeoutFn = options.clearTimeoutFn ?? clearTimeout.bind(globalThis);
     if (!(this.speed > 0)) throw new Error(`invalid replay speed: ${this.speed}`);
   }
 
