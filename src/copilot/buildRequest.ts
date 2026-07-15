@@ -16,7 +16,9 @@
  */
 import type { ClaudeMessage, ClaudeModel, ClaudeRequest } from '../api/client';
 
-export const DEFAULT_MAX_TOKENS = 1024;
+// 2048: 1024 truncated claude-sonnet-5's auto-prompt assessment mid-sentence
+// in the Task 13 live run; 2048 leaves headroom for the longest assessments.
+export const DEFAULT_MAX_TOKENS = 2048;
 
 export const TRANSCRIPT_BLOCK_HEADER = 'Transcript of the conversation so far:';
 
