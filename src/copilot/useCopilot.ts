@@ -90,19 +90,19 @@ export function useCopilot(options: UseCopilotOptions): UseCopilot {
   const [isStreaming, setIsStreaming] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  // The ref is the authoritative message list: React 18 applies setState
+  // updaters lazily, but streaming callbacks (and onHistoryChange in the
+  // finally block) need the current list synchronously.
+  const messagesRef = useRef<CopilotMessage[]>(initialMessages ?? []);
   const optionsRef = useRef({ transcriptSource, onHistoryChange, streamText, now });
   optionsRef.current = { transcriptSource, onHistoryChange, streamText, now };
   const modelRef = useRef(selectedModel);
   modelRef.current = selectedModel;
 
   const updateMessages = useCallback((updater: (prev: CopilotMessage[]) => CopilotMessage[]) => {
-    setMessages((prev) => {
-      const next = updater(prev);
-      messagesRef.current = next;
-      return next;
-    });
+    const next = updater(messagesRef.current);
+    messagesRef.current = next;
+    setMessages(next);
   }, []);
 
   const send = useCallback(
