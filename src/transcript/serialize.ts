@@ -7,9 +7,11 @@
  * - Append-stable prefix: appending turn-final deltas with unchanged labels
  *   never changes previously produced bytes (protects Anthropic
  *   cache_control prompt caching).
- * - speaker-correction / rename / merge may rewrite lines from the
- *   divergence point onward (accepted, documented); lines are never
- *   reordered or deleted.
+ * - speaker-correction / text-correction (batch repair) / rename / merge may
+ *   rewrite lines from the divergence point onward (accepted, documented);
+ *   lines are never reordered or deleted. Every line BEFORE the earliest
+ *   corrected turn stays byte-identical, so the Anthropic cache_control
+ *   prefix up to the divergence point survives a repair pass.
  * - PENDING attribution with no speaker estimate renders as "Speaker ?" and
  *   is marked as still attributing.
  */

@@ -123,6 +123,62 @@ app.post('/api/claude', async (c) => {
   });
 });
 
+// POST /api/repair → ElevenLabs Scribe v2 BATCH speech-to-text (AIV-25 Task 22).
+// Accepts multipart form-data with a `file` field (the buffered session WAV)
+// and forwards it server-side (key never reaches the browser). Scribe v2
+// REALTIME does not support diarization, hence the batch endpoint.
+//
+// Verified live 2026-07-15 against api.elevenlabs.io:
+//   POST https://api.elevenlabs.io/v1/speech-to-text
+//   headers: xi-api-key: <key>
+//   multipart fields: file=<audio>, model_id=scribe_v2, diarize=true,
+//                     timestamps_granularity=word
+//   200 response: { language_code, language_probability, text, words[],
+//                   transcription_id, audio_duration_secs }
+//   words[]: { text, start, end (SECONDS), type: 'word'|'spacing',
+//              speaker_id: 'speaker_0'|'speaker_1'|…, logprob }
+// Fail-soft: any vendor/network error → typed JSON error, never a crash.
+app.post('/api/repair', async (c) => {
+  if (!env.ELEVENLABS_API_KEY) {
+    return c.json({ error: 'ELEVENLABS_API_KEY not configured' }, 503);
+  }
+  let file: File;
+  try {
+    const form = await c.req.formData();
+    const value = form.get('file');
+    if (!(value instanceof File)) {
+      return c.json({ error: 'multipart field "file" (WAV audio) is required' }, 400);
+    }
+    file = value;
+  } catch {
+    return c.json({ error: 'expected multipart/form-data with a "file" field' }, 400);
+  }
+
+  const upstream = new FormData();
+  upstream.append('file', file, file.name || 'session.wav');
+  upstream.append('model_id', 'scribe_v2');
+  upstream.append('diarize', 'true');
+  upstream.append('timestamps_granularity', 'word');
+
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/speech-to-text', {
+      method: 'POST',
+      headers: { 'xi-api-key': env.ELEVENLABS_API_KEY },
+      body: upstream,
+    });
+    if (!res.ok) {
+      const detail = await res.text();
+      console.error(`[repair] elevenlabs error: ${res.status}`);
+      return c.json({ error: 'elevenlabs error', status: res.status, detail }, 502);
+    }
+    const body = (await res.json()) as unknown;
+    return c.json(body as object);
+  } catch (e) {
+    console.error('[repair] upstream fetch failed:', (e as Error).message);
+    return c.json({ error: 'elevenlabs unreachable', detail: (e as Error).message }, 502);
+  }
+});
+
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`AIVoice server listening on http://localhost:${info.port}`);

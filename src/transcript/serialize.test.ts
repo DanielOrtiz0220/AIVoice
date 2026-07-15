@@ -143,6 +143,35 @@ describe('serializeForPrompt', () => {
     expect(serializeForPrompt(store.getDeltas(), labels)).toBe('Speaker 1: the transcript');
   });
 
+  it('text-correction rewrites only from the divergence point: the prefix before the corrected turn stays byte-identical', () => {
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    store.append(turnFinal('t1', 'a', 'First line.'));
+    store.append(turnFinal('t2', 'b', 'Second lime.')); // live mis-recognition
+    store.append(turnFinal('t3', 'a', 'Third line.'));
+    const before = serializeForPrompt(store.getDeltas(), labels);
+
+    // Batch repair corrects t2's text (AIV-25).
+    store.append({
+      kind: 'text-correction',
+      turnId: 't2',
+      text: 'Second line.',
+      origin: 'batch-repair',
+    });
+    const after = serializeForPrompt(store.getDeltas(), labels);
+
+    const beforeLines = before.split('\n');
+    const afterLines = after.split('\n');
+    // Everything before the corrected turn is byte-identical (cache_control
+    // prefix up to the divergence point survives the repair pass) …
+    expect(afterLines[0]).toBe(beforeLines[0]);
+    // … the corrected line changed in place …
+    expect(afterLines[1]).toBe('Speaker 2: Second line.');
+    // … and later lines are untouched too (order preserved, none dropped).
+    expect(afterLines[2]).toBe(beforeLines[2]);
+    expect(afterLines).toHaveLength(3);
+  });
+
   it('empty delta list serializes to an empty string', () => {
     expect(serializeForPrompt([], createSpeakerLabelMap())).toBe('');
   });
