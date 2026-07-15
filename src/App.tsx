@@ -105,7 +105,7 @@ function AppShell() {
         : 'no session';
 
   return (
-    <div className="app">
+    <div className="app" data-session-id={sessionId ?? ''}>
       <div className="main">
         <Topbar
           downloadSlot={
