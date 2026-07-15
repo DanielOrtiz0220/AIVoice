@@ -1,8 +1,14 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import RecordButton from './components/RecordButton';
 import CopilotSidebar from './components/CopilotSidebar';
 import PanesArea from './panes/PanesArea';
 import type { SpeakerPaneData } from './panes/SpeakerPane';
-import { useLiveSession, type LiveSession } from './live/useLiveSession';
+import { useLiveSession, type LiveSession, type LiveState } from './live/useLiveSession';
+import { resolveSource } from './vendor/selectSource';
+import { createTranscriptStore } from './transcript/store';
+import { createSpeakerLabelMap } from './transcript/speakers';
+import { serializeForPrompt } from './transcript/serialize';
+import { createFixturePlayer, type FixturePlayer } from './fixtures/replay';
 
 /**
  * App shell per the design mockups (main-*.html): `.app` grid with the main
@@ -32,6 +38,60 @@ export function panesFromSerialized(serialized: string): SpeakerPaneData[] {
     pane.lines.push({ id: `l${i}`, segments: [{ text }] });
   });
   return [...panes.values()];
+}
+
+/**
+ * CRUDE `?source=fixture` bridge (Task 9): a LiveSession-shaped adapter over
+ * the FixturePlayer so the shell renders the committed demo conversation
+ * without a mic. Record = play, Stop = pause. Replaced by the AIV-23
+ * SessionProvider, which consumes resolveSource() properly.
+ * `?speed=` and `?instant=1` from resolveSource() are honored.
+ */
+function useFixtureSession(): LiveSession {
+  const [state, setState] = useState<LiveState>('idle');
+  const [serialized, setSerialized] = useState('');
+  const [pendingLines, setPendingLines] = useState<string[]>([]);
+  const playerRef = useRef<FixturePlayer | null>(null);
+
+  const start = useCallback(async () => {
+    if (playerRef.current && !playerRef.current.isDone()) {
+      playerRef.current.play();
+      setState('recording');
+      return;
+    }
+    const { speed, instant } = resolveSource(window.location.search);
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    const refresh = () => {
+      setSerialized(serializeForPrompt(store.getDeltas(), labels));
+      setPendingLines(
+        [...(playerRef.current?.partials().values() ?? [])].map((ws) =>
+          ws.map((w) => w.text).join(' '),
+        ),
+      );
+    };
+    store.subscribe(refresh);
+    labels.subscribe(refresh);
+    const player = createFixturePlayer({ store, labels, speed, onEvent: refresh });
+    playerRef.current = player;
+    setState('recording');
+    if (instant) player.instant();
+    else player.play();
+  }, []);
+
+  const stop = useCallback(async () => {
+    playerRef.current?.pause();
+    setState('idle');
+  }, []);
+
+  // Auto-start on mount: `?source=fixture` is a mic-less demo — playback
+  // begins immediately (Stop pauses, Record resumes).
+  const active = resolveSource(window.location.search).source === 'fixture';
+  useEffect(() => {
+    if (active) void start();
+  }, [active, start]);
+
+  return { state, error: null, serialized, pendingLines, start, stop };
 }
 
 function Topbar({ session }: { session: LiveSession }) {
@@ -65,7 +125,12 @@ function Topbar({ session }: { session: LiveSession }) {
 }
 
 export default function App() {
-  const session = useLiveSession();
+  // Source is fixed for the page's lifetime (URL param), so both hooks run
+  // unconditionally and we pick one — no conditional-hook hazard.
+  const live = useLiveSession();
+  const fixture = useFixtureSession();
+  const session =
+    resolveSource(window.location.search).source === 'fixture' ? fixture : live;
   const panes = panesFromSerialized(session.serialized);
   const recording = session.state === 'recording' || session.state === 'connecting';
 
