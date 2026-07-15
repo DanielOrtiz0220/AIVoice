@@ -36,6 +36,18 @@ Recorded results (live run, 2026-07-15):
 
 **Universal-3.5 Pro diarization beta caveat:** token minting alone does not prove streaming-diarization entitlement. The Universal-3.5 Pro streaming diarization beta must be confirmed/enabled by a human in the AssemblyAI dashboard; only a live WebSocket session proves it (see "Live wire findings" below for what the live session established).
 
+## Live wire findings (verified against the live account, 2026-07-15)
+
+Established by streaming the bundled two-voice 16 kHz PCM fixture (`fixtures/audio/two-speaker-16k.pcm`, generated with two ElevenLabs TTS voices) through the real v3 WebSocket via `npx tsx scripts/live-adapter-check.ts`:
+
+- **`speech_model` value:** the live account accepts **`universal-3-5-pro`** (dashes, not dots — the ticket's "Universal-3.5 Pro" spelled `universal-3.5-pro` is rejected with error 3006). The server's validation message lists the valid values: `universal-streaming-english`, `universal-streaming-multilingual`, `whisper-rt`, `u3-rt-pro`, `u3-rt-pro-beta-1`, `u3-rt-agent`, `universal-3-5-pro`.
+- **Diarization params accepted:** `speaker_labels=true` was accepted and echoed back in the `Begin` message configuration (`"speaker_labels": true`) — the diarization beta is live on this account. The live run produced 2 `final` turns with two distinct speakers.
+- **Per-word speaker field:** v3 `Turn` messages carry the speaker on each word as **`words[].speaker`**, with values like `"A"`, `"B"`.
+- **PENDING sentinel:** in the live run, words that were not yet finalized (`word_is_final: false`) had the `speaker` field **absent** — absence/null is the observed "not yet attributed" state and maps to `attribution: 'PENDING'` in the adapter. No explicit `"PENDING"` string value was observed, but the adapter also treats `PENDING`/`UNKNOWN` string sentinels as PENDING defensively.
+- **Temp tokens are single-use** and the v3 token mint is a **GET** (POST → 405). Reusing a token yields WS close 1008 "Unauthorized Connection: Invalid API key" — mint a fresh token per connection.
+
+All of these live only in `src/vendor/assemblyai.ts`, `server/index.ts` and `scripts/` — consumers see the vendor-neutral `TranscriptEvent` union.
+
 ## The proof of concept
 
 The goal is a single HTML page with one record button. When recording starts, room audio is captured and streamed to a transcription service. As the service discovers distinct speakers, a pane appears in the UI for each one, showing that speaker's transcript as it arrives. A sidebar copilot sits alongside the panes, chat-style, with a one-click "What are your thoughts?" prompt that reacts to the latest proposal on the table, and a free-form input for anything else. Both the panes and the copilot are driven by the same rolling transcript, so the copilot always has full context of the conversation so far.
