@@ -56,6 +56,8 @@ export type SessionControllerEvent =
   | { type: 'stopped'; at: number }
   /** Fixture-only demo path: un-pause the SAME session (no new store). */
   | { type: 'resume' }
+  /** AIV-24 restore (autosave resume / import): land directly in 'stopped'. */
+  | { type: 'restore'; sessionId: string; startedAt: number; durationMs: number }
   | { type: 'error'; message: string; fatal: boolean };
 
 /** Phases from which Start is legal (Restart = Start from stopped/error). */
@@ -93,6 +95,16 @@ export function reduceSession(
       return state.phase === 'stopped'
         ? { ...state, phase: 'recording', durationMs: null }
         : state;
+    case 'restore':
+      // AIV-24: restored sessions land directly in 'stopped' — the provider
+      // tears down any live capture before dispatching (import overwrite).
+      return {
+        phase: 'stopped',
+        sessionId: event.sessionId,
+        startedAt: event.startedAt,
+        durationMs: event.durationMs,
+        error: null,
+      };
     case 'error':
       if (!event.fatal) return { ...state, error: event.message };
       return { ...state, phase: 'error', error: event.message };

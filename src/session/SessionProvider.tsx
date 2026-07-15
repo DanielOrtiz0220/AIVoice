@@ -58,6 +58,18 @@ import {
   type SessionControllerState,
   type SessionPhase,
 } from './controller';
+import {
+  buildSessionDocument,
+  restoreSessionDocument,
+  type SessionDocumentV1,
+} from './document';
+import {
+  clearAutosaveSlot,
+  createSessionAutosave,
+  readAutosaveSlot,
+  type SessionAutosave,
+} from './autosave';
+import type { CopilotMessage } from '../copilot/types';
 import twoSpeakerProposalRaw from '../../fixtures/recordings/two-speaker-proposal.json?raw';
 
 /** Committed replay traces available to `?source=replay&trace=<name>`. */
@@ -65,15 +77,8 @@ const REPLAY_TRACES: Record<string, string> = {
   'two-speaker-proposal': twoSpeakerProposalRaw,
 };
 
-/** Single autosave slot — clearing on Start is the Task 20 stub hook. */
-export const AUTOSAVE_SLOT_KEY = 'aivoice.session.v1';
-function clearAutosaveSlot(): void {
-  try {
-    localStorage.removeItem(AUTOSAVE_SLOT_KEY);
-  } catch {
-    /* storage unavailable (SSR/jsdom opt-out) — the stub is best-effort */
-  }
-}
+/** Single autosave slot key (AIV-24) — re-exported for existing consumers. */
+export { AUTOSAVE_SLOT_KEY } from './autosave';
 
 export interface SessionContextValue {
   phase: SessionPhase;
@@ -102,6 +107,20 @@ export interface SessionContextValue {
   vendorMergeRef: MutableRefObject<((fromId: string, intoId: string) => void) | null>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** AIV-24: autosaved session found at mount — drives the ResumePrompt. */
+  pendingResume: SessionDocumentV1 | null;
+  /** Exact restore of the autosaved slot into state 'stopped'. */
+  resumeAutosave(): void;
+  /** Clear the slot and stay on a fresh idle state. */
+  discardAutosave(): void;
+  /** Restore an imported document (tears down any live capture first). */
+  importSession(doc: SessionDocumentV1): Promise<void>;
+  /** Snapshot the current session as a SessionDocumentV1 (null if none). */
+  exportDocument(): SessionDocumentV1 | null;
+  /** Restored copilot history for the current session (null = start empty). */
+  initialCopilotMessages: CopilotMessage[] | null;
+  /** The copilot sidebar reports settled history here (feeds autosave). */
+  onCopilotHistoryChange(messages: CopilotMessage[]): void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -166,6 +185,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const playerRef = useRef<FixturePlayer | null>(null);
   const vendorMergeRef = useRef<((fromId: string, intoId: string) => void) | null>(null);
 
+  // ---- AIV-24 persistence ----
+  // Settled copilot history for the CURRENT session (reported by the sidebar
+  // via onCopilotHistoryChange; seeded by resume/import).
+  const copilotMessagesRef = useRef<CopilotMessage[]>([]);
+  const [initialCopilotMessages, setInitialCopilotMessages] = useState<CopilotMessage[] | null>(
+    null,
+  );
+  // Vendor recorded in the document metadata: set at Start from the source,
+  // overridden by resume/import with the document's own vendor.
+  const vendorRef = useRef<string>('assemblyai');
+  // Autosaved slot found at mount → ResumePrompt. Fixture mode auto-starts
+  // (demo), which would immediately invalidate the slot — no prompt there.
+  const [pendingResume, setPendingResume] = useState<SessionDocumentV1 | null>(() =>
+    source.source === 'fixture' ? null : readAutosaveSlot(),
+  );
+
   // `?source=fixture` creates store + labels EAGERLY so consumers hold them
   // from the first render — instant playback dispatches events synchronously
   // inside the mount effect (same trick as the previous App bridge).
@@ -175,6 +210,67 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     partialsRef.current = new Map();
   }
 
+  /** Snapshot the CURRENT session as a SessionDocumentV1 (null if none). */
+  const buildDocument = useCallback((): SessionDocumentV1 | null => {
+    const store = storeRef.current;
+    const labels = labelsRef.current;
+    const s = stateRef.current;
+    if (!store || !labels || !s.sessionId || s.startedAt === null) return null;
+    return buildSessionDocument({
+      sessionId: s.sessionId,
+      startedAt: s.startedAt,
+      // Mid-recording autosaves compute a live duration; stop freezes it.
+      durationMs: s.durationMs ?? Math.max(0, Date.now() - s.startedAt),
+      vendor: vendorRef.current,
+      deltas: store.getDeltas(),
+      labels,
+      messages: copilotMessagesRef.current,
+    });
+  }, []);
+
+  // ONE autosave engine for the provider's lifetime (lazily created — the
+  // document is built at write time, so it always sees the current session).
+  const autosaveRef = useRef<SessionAutosave | null>(null);
+  const detachAutosaveRef = useRef<(() => void) | null>(null);
+  const ensureAutosave = useCallback((): SessionAutosave => {
+    if (!autosaveRef.current) {
+      autosaveRef.current = createSessionAutosave({ getDocument: buildDocument });
+    }
+    return autosaveRef.current;
+  }, [buildDocument]);
+
+  /** (Re)subscribe the autosave to the CURRENT store + label overlay. */
+  const attachAutosave = useCallback(
+    (store: TranscriptStore, labels: SpeakerLabelMap) => {
+      detachAutosaveRef.current?.();
+      const autosave = ensureAutosave();
+      const unsubStore = store.subscribe(() => autosave.markDirty());
+      const unsubLabels = labels.subscribe(() => autosave.markDirty());
+      detachAutosaveRef.current = () => {
+        unsubStore();
+        unsubLabels();
+      };
+    },
+    [ensureAutosave],
+  );
+
+  useEffect(
+    () => () => {
+      detachAutosaveRef.current?.();
+      autosaveRef.current?.dispose();
+    },
+    [],
+  );
+
+  /** Settled copilot history from the sidebar — part of the autosaved doc. */
+  const onCopilotHistoryChange = useCallback(
+    (messages: CopilotMessage[]) => {
+      copilotMessagesRef.current = messages;
+      autosaveRef.current?.markDirty();
+    },
+    [],
+  );
+
   /** Fresh per-session instances — restart is clean BY CONSTRUCTION. */
   const constructSession = useCallback(() => {
     storeRef.current = createTranscriptStore();
@@ -182,8 +278,78 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     partialsRef.current = new Map();
     bufferRef.current = createSessionBuffer();
     setRepairNotice(null);
-    clearAutosaveSlot(); // Task 20 stub: a new session invalidates the slot
+    // AIV-24: a new session invalidates the single autosave slot; the first
+    // autosaved write of THIS session recreates it.
+    clearAutosaveSlot();
+    copilotMessagesRef.current = [];
+    setInitialCopilotMessages(null);
+    setPendingResume(null);
+    attachAutosave(storeRef.current, labelsRef.current);
+  }, [attachAutosave]);
+
+  /**
+   * AIV-24 exact restore (autosave resume / import): NEW instances seeded
+   * verbatim from the document; the session lands in 'stopped'.
+   */
+  const applyRestore = useCallback(
+    (doc: SessionDocumentV1) => {
+      const restored = restoreSessionDocument(doc);
+      storeRef.current = restored.store;
+      labelsRef.current = restored.labels;
+      partialsRef.current = new Map();
+      bufferRef.current = null; // no audio for a restored session
+      playerRef.current = null;
+      setRepairNotice(null);
+      vendorRef.current = doc.metadata.vendor;
+      copilotMessagesRef.current = restored.messages;
+      setInitialCopilotMessages(restored.messages);
+      setPendingResume(null);
+      attachAutosave(restored.store, restored.labels);
+      dispatch({
+        type: 'restore',
+        sessionId: doc.metadata.sessionId,
+        startedAt: doc.metadata.startedAt,
+        durationMs: doc.metadata.durationMs,
+      });
+      bumpVersion();
+    },
+    [attachAutosave, dispatch],
+  );
+
+  /** ResumePrompt → Resume: restore the autosaved slot exactly. */
+  const resumeAutosave = useCallback(() => {
+    const doc = pendingResume;
+    if (!doc) return;
+    applyRestore(doc);
+    // The slot already holds this document — keep it for the next reload.
+  }, [pendingResume, applyRestore]);
+
+  /** ResumePrompt → Discard: clear the slot, stay on the fresh idle state. */
+  const discardAutosave = useCallback(() => {
+    clearAutosaveSlot();
+    setPendingResume(null);
   }, []);
+
+  /** Import: tear down any live capture, then restore + persist the doc. */
+  const importSession = useCallback(
+    async (doc: SessionDocumentV1): Promise<void> => {
+      if (playerRef.current) {
+        playerRef.current.pause();
+        playerRef.current = null;
+      }
+      if (captureRef.current) {
+        await captureRef.current.stop();
+        captureRef.current = null;
+      }
+      await stopCapture();
+      const adapter = adapterRef.current;
+      adapterRef.current = null;
+      if (adapter) await adapter.disconnect().catch(() => {});
+      applyRestore(doc);
+      ensureAutosave().flush(); // imported session becomes the autosaved one
+    },
+    [applyRestore, ensureAutosave],
+  );
 
   /** Shared vendor-event handler for the live + replay adapters. */
   const handleAdapterEvent = useCallback(
@@ -229,11 +395,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (phase !== 'idle' && phase !== 'stopped' && phase !== 'error') return;
 
     dispatch({ type: 'start', sessionId: newSessionId(), at: Date.now() });
+    vendorRef.current =
+      source.source === 'live' ? 'assemblyai' : source.source; // 'replay' | 'fixture'
     if (source.source === 'fixture') {
       // First start: the eager render-time instances ARE this session's.
       bufferRef.current = createSessionBuffer();
       setRepairNotice(null);
       clearAutosaveSlot();
+      copilotMessagesRef.current = [];
+      setInitialCopilotMessages(null);
+      setPendingResume(null);
+      attachAutosave(storeRef.current!, labelsRef.current!);
     } else {
       constructSession();
     }
@@ -309,7 +481,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fatal: true,
       });
     }
-  }, [source, dispatch, constructSession, handleAdapterEvent]);
+  }, [source, dispatch, constructSession, attachAutosave, handleAdapterEvent]);
 
   const stop = useCallback(async (): Promise<void> => {
     const phase = stateRef.current.phase;
@@ -319,6 +491,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (playerRef.current) {
       playerRef.current.pause();
       dispatch({ type: 'stopped', at: Date.now() });
+      autosaveRef.current?.flush(); // AIV-24: Stop flushes the slot
       return;
     }
 
@@ -331,6 +504,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     adapterRef.current = null;
     if (adapter) await adapter.disconnect();
     dispatch({ type: 'stopped', at: Date.now() });
+    autosaveRef.current?.flush(); // AIV-24: Stop flushes the slot
 
     // Batch diarization repair (AIV-25): with ≥ ~5 s of buffered audio,
     // re-transcribe via ElevenLabs Scribe v2 (server-side /api/repair) and
@@ -374,8 +548,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       vendorMergeRef,
       start,
       stop,
+      pendingResume,
+      resumeAutosave,
+      discardAutosave,
+      importSession,
+      exportDocument: buildDocument,
+      initialCopilotMessages,
+      onCopilotHistoryChange,
     }),
-    [state, version, repairNotice, source, start, stop],
+    [
+      state,
+      version,
+      repairNotice,
+      source,
+      start,
+      stop,
+      pendingResume,
+      resumeAutosave,
+      discardAutosave,
+      importSession,
+      buildDocument,
+      initialCopilotMessages,
+      onCopilotHistoryChange,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

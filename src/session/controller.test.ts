@@ -99,6 +99,26 @@ describe('reduceSession — lifecycle state machine', () => {
     // Duplicate open while already recording: no-op.
     expect(reduceSession(rec, { type: 'open' })).toBe(rec);
   });
+
+  it('restore (AIV-24) lands directly in stopped with the document metadata', () => {
+    const restored = reduceSession(INITIAL_SESSION_STATE, {
+      type: 'restore',
+      sessionId: 'restored-1',
+      startedAt: t0,
+      durationMs: 42_000,
+    });
+    expect(restored).toEqual({
+      phase: 'stopped',
+      sessionId: 'restored-1',
+      startedAt: t0,
+      durationMs: 42_000,
+      error: null,
+    });
+    // Restart is legal from a restored session (stopped is STARTABLE).
+    const next = reduceSession(restored, { type: 'start', sessionId: 's2', at: t0 + 100 });
+    expect(next.phase).toBe('connecting');
+    expect(next.durationMs).toBeNull();
+  });
 });
 
 describe('elapsedMs / formatClock — the topbar timer', () => {
