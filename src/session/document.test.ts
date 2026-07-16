@@ -285,6 +285,80 @@ describe('parseSessionDocument — rejection and tolerance', () => {
     }
   });
 
+  it('rejects malformed deltas with a typed, indexed message (review fix)', () => {
+    const doc = buildDoc();
+    const withDeltas = (deltas: unknown[]) =>
+      JSON.stringify({ ...doc, transcript: { deltas } });
+    const expectMalformed = (deltas: unknown[], msg: RegExp) => {
+      try {
+        parseSessionDocument(withDeltas(deltas));
+        expect.unreachable('should have thrown');
+      } catch (e) {
+        expect(e).toBeInstanceOf(SessionDocumentError);
+        expect((e as SessionDocumentError).code).toBe('malformed');
+        expect((e as SessionDocumentError).message).toMatch(msg);
+      }
+    };
+    const base = { seq: 1, at: 100, turnId: 'turn_1' };
+
+    // turn-final without words used to pass parse, then crash the pane folds.
+    expectMalformed(
+      [{ ...base, kind: 'turn-final', speakerId: 'A', attribution: 'FINALIZED', text: 'hi' }],
+      /delta #0: turn-final missing "words"/,
+    );
+    // words present but a word has an invalid shape (endMs is a string)
+    expectMalformed(
+      [
+        {
+          ...base,
+          kind: 'turn-final',
+          speakerId: 'A',
+          attribution: 'FINALIZED',
+          text: 'hi',
+          words: [{ text: 'hi', speakerId: 'A', attribution: 'FINALIZED', startMs: 0, endMs: 'x' }],
+        },
+      ],
+      /turn-final word #0 has an invalid shape/,
+    );
+    // invalid attribution enum
+    expectMalformed(
+      [{ ...base, kind: 'turn-final', speakerId: 'A', attribution: 'MAYBE', text: 'hi', words: [] }],
+      /"attribution" must be PENDING or FINALIZED/,
+    );
+    // missing common fields
+    expectMalformed([{ kind: 'turn-final' }], /missing numeric "seq"/);
+    expectMalformed([{ seq: 1, at: 2, kind: 'turn-final' }], /missing "turnId"/);
+    // speaker-correction without speakerId
+    expectMalformed(
+      [{ ...base, kind: 'speaker-correction' }],
+      /speaker-correction missing "speakerId"/,
+    );
+    // text-correction with a wrong origin
+    expectMalformed(
+      [{ ...base, kind: 'text-correction', text: 'fixed', origin: 'manual' }],
+      /"origin" must be batch-repair/,
+    );
+    // unknown delta kinds are rejected (future kinds arrive with a version bump)
+    expectMalformed([{ ...base, kind: 'hologram' }], /unknown kind "hologram"/);
+    expectMalformed(['not an object'], /delta #0: not an object/);
+    // the index in the message points at the offending delta
+    expectMalformed(
+      [...doc.transcript.deltas, { ...base, kind: 'speaker-correction' }],
+      new RegExp(`delta #${doc.transcript.deltas.length}:`),
+    );
+  });
+
+  it('accepts valid deltas with unknown EXTRA fields, preserved verbatim', () => {
+    const doc = buildDoc();
+    const withExtras = {
+      ...doc,
+      transcript: { deltas: doc.transcript.deltas.map((d) => ({ ...d, futureField: 42 })) },
+    };
+    const parsed = parseSessionDocument(JSON.stringify(withExtras));
+    // deltas round-trip untouched — extras inside deltas are kept, not dropped
+    expect(parsed.transcript.deltas).toEqual(withExtras.transcript.deltas);
+  });
+
   it('tolerates unknown extra fields at every level (dropped on parse)', () => {
     const doc = buildDoc();
     const withExtras = {
