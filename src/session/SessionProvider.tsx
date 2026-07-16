@@ -1,7 +1,7 @@
 /**
  * SessionProvider (AIV-23, plan Task 19) — owns the session lifecycle and
  * exposes it via context to the panes, copilot, download button and record
- * button. Replaces the crude Task 7 wiring (src/live/useLiveSession.ts).
+ * button.
  *
  * Start (from idle/stopped/error — Restart IS Start, clean by construction):
  *   - constructs a NEW store + label map + partials map + audio buffer
@@ -88,9 +88,6 @@ import twoSpeakerProposalRaw from '../../fixtures/recordings/two-speaker-proposa
 const REPLAY_TRACES: Record<string, string> = {
   'two-speaker-proposal': twoSpeakerProposalRaw,
 };
-
-/** Single autosave slot key (AIV-24) — re-exported for existing consumers. */
-export { AUTOSAVE_SLOT_KEY } from './autosave';
 
 export interface SessionContextValue {
   phase: SessionPhase;
@@ -351,11 +348,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  /** Fresh per-session instances — restart is clean BY CONSTRUCTION. */
-  const constructSession = useCallback(() => {
-    storeRef.current = createTranscriptStore();
-    labelsRef.current = createSpeakerLabelMap();
-    partialsRef.current = new Map();
+  /**
+   * Fresh per-session instances — restart is clean BY CONSTRUCTION.
+   * `reuseInstances` keeps the existing store/labels/partials (the fixture
+   * demo creates them eagerly at render time so consumers hold them from the
+   * first render — see the render-time block above).
+   */
+  const constructSession = useCallback((opts?: { reuseInstances?: boolean }) => {
+    if (!opts?.reuseInstances) {
+      storeRef.current = createTranscriptStore();
+      labelsRef.current = createSpeakerLabelMap();
+      partialsRef.current = new Map();
+    }
     bufferRef.current = createSessionBuffer();
     setRepairNotice(null);
     setTabNotice(null);
@@ -365,7 +369,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     copilotMessagesRef.current = [];
     setInitialCopilotMessages(null);
     setPendingResume(null);
-    attachAutosave(storeRef.current, labelsRef.current);
+    // Non-null: just constructed above, or eagerly created at render time
+    // (the fixture path is the only reuseInstances caller).
+    attachAutosave(storeRef.current!, labelsRef.current!);
   }, [attachAutosave]);
 
   /**
@@ -444,25 +450,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * AIV-25 two-stream: per-stream vendor-event handler. Events are TAGGED at
-   * ingest (mic:/tab: id prefixes + wallclock offset onto the session
-   * timeline) and stamped with their source. Lifecycle: only the MIC socket
-   * drives phase transitions; tab errors surface as a dismissible notice and
-   * tear down the tab stream while the mic continues.
+   * Vendor `speaker-merge` routing: the AIV-19 merge pipeline when the app
+   * registered one, plain overlay merge otherwise.
    */
-  const makeStreamHandler = useCallback(
-    (streamSource: StreamSource, getOffsetMs: () => number) =>
+  const routeVendorMerge = useCallback((fromId: string, intoId: string) => {
+    const handler = vendorMergeRef.current;
+    if (handler) handler(fromId, intoId);
+    else labelsRef.current?.merge(fromId, intoId);
+  }, []);
+
+  /**
+   * Vendor-event handler shared by the live, replay and tab adapters.
+   * Without `stream` (single-stream sessions and replay) events apply
+   * untagged — the legacy byte-identical store shape. With `stream`
+   * (AIV-25 two-stream) events are TAGGED at ingest (mic:/tab: id prefixes
+   * + wallclock offset onto the session timeline) and stamped with their
+   * source. Lifecycle: only the MIC (or untagged) path drives phase
+   * transitions; session closing/closed stays user-driven — a replay trace
+   * that runs out keeps recording until Stop, like live silence. Tab errors
+   * surface as a dismissible notice and tear down the tab stream while the
+   * mic continues.
+   */
+  const makeAdapterHandler = useCallback(
+    (stream?: { source: StreamSource; getOffsetMs: () => number }) =>
       (e: TranscriptEvent) => {
+        const isTab = stream?.source === 'tab';
         if (e.type === 'session') {
-          if (streamSource === 'mic' && e.state === 'open') dispatch({ type: 'open' });
+          if (!isTab && e.state === 'open') dispatch({ type: 'open' });
           return;
         }
         if (e.type === 'error') {
-          if (streamSource === 'mic') {
-            dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
-          } else {
+          if (isTab) {
             setTabNotice(`Tab stream error: ${e.error.message} — continuing with microphone only.`);
             void teardownTab();
+          } else {
+            dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
           }
           return;
         }
@@ -470,56 +492,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const labels = labelsRef.current;
         const partials = partialsRef.current;
         if (!store || !labels || !partials) return;
-        const tagged = tagTranscriptEvent(e, {
-          source: streamSource,
-          offsetMs: getOffsetMs(),
-        });
-        applyTranscriptEvent(tagged, {
+        const event = stream
+          ? tagTranscriptEvent(e, { source: stream.source, offsetMs: stream.getOffsetMs() })
+          : e;
+        applyTranscriptEvent(event, {
           store,
           labels,
           partials,
-          source: streamSource,
-          onVendorMerge: (fromId, intoId) => {
-            const handler = vendorMergeRef.current;
-            if (handler) handler(fromId, intoId);
-            else labels.merge(fromId, intoId);
-          },
+          ...(stream ? { source: stream.source } : {}),
+          onVendorMerge: routeVendorMerge,
         });
         bumpVersion();
       },
-    [dispatch, teardownTab],
-  );
-
-  /** Shared vendor-event handler for the live + replay adapters. */
-  const handleAdapterEvent = useCallback(
-    (e: TranscriptEvent) => {
-      if (e.type === 'session') {
-        if (e.state === 'open') dispatch({ type: 'open' });
-        // closing/closed: lifecycle stays user-driven — a replay trace that
-        // runs out keeps the session recording until Stop, like live silence.
-        return;
-      }
-      if (e.type === 'error') {
-        dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
-        return;
-      }
-      const store = storeRef.current;
-      const labels = labelsRef.current;
-      const partials = partialsRef.current;
-      if (!store || !labels || !partials) return;
-      applyTranscriptEvent(e, {
-        store,
-        labels,
-        partials,
-        onVendorMerge: (fromId, intoId) => {
-          const handler = vendorMergeRef.current;
-          if (handler) handler(fromId, intoId);
-          else labels.merge(fromId, intoId);
-        },
-      });
-      bumpVersion();
-    },
-    [dispatch],
+    [dispatch, teardownTab, routeVendorMerge],
   );
 
   const start = useCallback(async (): Promise<void> => {
@@ -536,18 +521,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'start', sessionId: newSessionId(), at: Date.now() });
     vendorRef.current =
       source.source === 'live' ? 'assemblyai' : source.source; // 'replay' | 'fixture'
-    if (source.source === 'fixture') {
-      // First start: the eager render-time instances ARE this session's.
-      bufferRef.current = createSessionBuffer();
-      setRepairNotice(null);
-      clearAutosaveSlot();
-      copilotMessagesRef.current = [];
-      setInitialCopilotMessages(null);
-      setPendingResume(null);
-      attachAutosave(storeRef.current!, labelsRef.current!);
-    } else {
-      constructSession();
-    }
+    // Fixture first start: the eager render-time instances ARE this session's.
+    constructSession({ reuseInstances: source.source === 'fixture' });
 
     if (source.source === 'fixture') {
       // Synchronous path (no awaits): instant playback must complete inside
@@ -561,11 +536,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (e.type === 'final') partialsRef.current?.delete(e.turnId);
           bumpVersion();
         },
-        handleMerge: (fromId, intoId) => {
-          const handler = vendorMergeRef.current;
-          if (handler) handler(fromId, intoId);
-          else labelsRef.current!.merge(fromId, intoId);
-        },
+        handleMerge: routeVendorMerge,
       });
       playerRef.current = player;
       dispatch({ type: 'open' });
@@ -585,7 +556,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         instant: source.instant,
       });
       adapterRef.current = adapter;
-      adapter.onEvent(handleAdapterEvent);
+      adapter.onEvent(makeAdapterHandler());
       await adapter.connect(); // emits session open → phase recording
       return;
     }
@@ -620,9 +591,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // BOTH streams so the shared label space never collides.
     let micEpoch = sessionStartedAt;
     adapter.onEvent(
-      twoStream
-        ? makeStreamHandler('mic', () => micEpoch - sessionStartedAt)
-        : handleAdapterEvent,
+      makeAdapterHandler(
+        twoStream ? { source: 'mic', getOffsetMs: () => micEpoch - sessionStartedAt } : undefined,
+      ),
     );
     try {
       await adapter.connect({
@@ -660,7 +631,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const tabAdapter = new AssemblyAIAdapter();
       tabAdapterRef.current = tabAdapter;
       let tabEpoch = Date.now();
-      tabAdapter.onEvent(makeStreamHandler('tab', () => tabEpoch - sessionStartedAt));
+      tabAdapter.onEvent(
+        makeAdapterHandler({ source: 'tab', getOffsetMs: () => tabEpoch - sessionStartedAt }),
+      );
       try {
         await tabAdapter.connect({
           sampleRate: 16000,
@@ -692,9 +665,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     source,
     dispatch,
     constructSession,
-    attachAutosave,
-    handleAdapterEvent,
-    makeStreamHandler,
+    makeAdapterHandler,
+    routeVendorMerge,
     teardownTab,
   ]);
 

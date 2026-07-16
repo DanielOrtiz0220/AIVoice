@@ -23,6 +23,27 @@ export interface SpeakerLabelMap {
 
 export const UNKNOWN_SPEAKER_LABEL = 'Speaker ?';
 
+/**
+ * Follow a merge chain to its terminal id (with cycle guard). `onHop` is
+ * called with each merged-away id crossed on the way (used by the pane model
+ * to compute merge placement). Shared by the label map and the pane model.
+ */
+export function resolveMergeChain(
+  merges: readonly { from: string; into: string }[],
+  speakerId: string,
+  onHop?: (from: string) => void,
+): string {
+  let current = speakerId;
+  const seen = new Set<string>([current]);
+  for (;;) {
+    const merge = merges.find((m) => m.from === current);
+    if (!merge || seen.has(merge.into)) return current;
+    onHop?.(current);
+    current = merge.into;
+    seen.add(current);
+  }
+}
+
 export function createSpeakerLabelMap(
   init?: ReturnType<SpeakerLabelMap['toJSON']>,
 ): SpeakerLabelMap {
@@ -48,16 +69,8 @@ export function createSpeakerLabelMap(
     for (const fn of subscribers) fn();
   }
 
-  /** Follow the merge chain to the terminal id (with cycle guard). */
   function resolve(speakerId: string): string {
-    let current = speakerId;
-    const seen = new Set<string>([current]);
-    for (;;) {
-      const merge = merges.find((m) => m.from === current);
-      if (!merge || seen.has(merge.into)) return current;
-      current = merge.into;
-      seen.add(current);
-    }
+    return resolveMergeChain(merges, speakerId);
   }
 
   function ensureRegistered(speakerId: string): void {

@@ -7,7 +7,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
-import { SessionProvider, useSession, AUTOSAVE_SLOT_KEY } from './SessionProvider';
+import { SessionProvider, useSession } from './SessionProvider';
+import { AUTOSAVE_SLOT_KEY } from './autosave';
 
 function setSearch(search: string) {
   window.history.replaceState(null, '', `/${search}`);

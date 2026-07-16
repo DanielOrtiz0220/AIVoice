@@ -34,7 +34,7 @@ import { useEffect, useReducer, useRef } from 'react';
 import type { TranscriptWord } from '../vendor/types';
 import { chronologicalDeltas, speakerIdSource } from '../transcript/chronology';
 import type { TranscriptDelta, TranscriptStore } from '../transcript/store';
-import type { SpeakerLabelMap } from '../transcript/speakers';
+import { resolveMergeChain, type SpeakerLabelMap } from '../transcript/speakers';
 import type { SpeakerPaneData } from './SpeakerPane';
 import type { LineSegment, TranscriptLineData } from './TranscriptLine';
 
@@ -212,18 +212,10 @@ export function buildPaneModel(input: PaneModelInput): PaneModel {
     // of the merge: effective placement = max(own placement, each merge seq
     // crossed on the resolution chain) — merge seqs translated to fold ranks.
     let effSeq = turn.placedSeq;
-    let current = raw;
-    const seen = new Set<string>([current]);
-    for (;;) {
-      const merge = merges.find((m) => m.from === current);
-      if (!merge || seen.has(merge.into)) break;
-      const at = mergeSeqs.get(current);
+    const resolvedId = resolveMergeChain(merges, raw, (from) => {
+      const at = mergeSeqs.get(from);
       if (at !== undefined) effSeq = Math.max(effSeq, rankBySeq.get(at) ?? -1);
-      current = merge.into;
-      seen.add(current);
-    }
-
-    const resolvedId = resolve(raw);
+    });
     let group = groups.get(resolvedId);
     if (!group) {
       group = {

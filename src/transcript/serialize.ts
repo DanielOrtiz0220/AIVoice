@@ -19,26 +19,28 @@ import { chronologicalDeltas } from './chronology';
 import type { TranscriptDelta } from './store';
 import type { SpeakerLabelMap } from './speakers';
 
-export function serializeForPrompt(
-  rawDeltas: readonly TranscriptDelta[],
-  labels: SpeakerLabelMap,
-): string {
-  // Two-stream sessions (AIV-25 stretch): fold in merged chronological order
-  // (identity for single-source logs — append-stable prefix preserved).
-  const deltas = chronologicalDeltas(rawDeltas);
-  // Fold: latest speaker-correction / text-correction per turn wins, but the
-  // line ORDER stays the original turn-final order (append-only).
-  interface Line {
-    speakerId: string | null;
-    pending: boolean;
-    text: string;
-  }
-  const lines: Line[] = [];
-  const byTurn = new Map<string, Line>();
+/** One folded transcript line: the turn's CURRENT state after corrections. */
+export interface TranscriptLine {
+  speakerId: string | null;
+  pending: boolean;
+  text: string;
+}
 
-  for (const d of deltas) {
+/**
+ * Fold the delta log into per-turn current lines: latest speaker-correction /
+ * text-correction per turn wins, but the line ORDER stays the original
+ * turn-final order (append-only). Two-stream sessions (AIV-25 stretch) fold
+ * in merged chronological order — identity for single-source logs, so the
+ * append-stable prefix is preserved. Shared by serializeForPrompt and the
+ * copilot live source (src/copilot/liveSource.ts).
+ */
+export function foldTranscriptLines(rawDeltas: readonly TranscriptDelta[]): TranscriptLine[] {
+  const lines: TranscriptLine[] = [];
+  const byTurn = new Map<string, TranscriptLine>();
+
+  for (const d of chronologicalDeltas(rawDeltas)) {
     if (d.kind === 'turn-final') {
-      const line: Line = {
+      const line: TranscriptLine = {
         speakerId: d.speakerId,
         pending: d.attribution === 'PENDING',
         text: d.text,
@@ -56,8 +58,14 @@ export function serializeForPrompt(
       if (line) line.text = d.text;
     }
   }
+  return lines;
+}
 
-  return lines
+export function serializeForPrompt(
+  rawDeltas: readonly TranscriptDelta[],
+  labels: SpeakerLabelMap,
+): string {
+  return foldTranscriptLines(rawDeltas)
     .map((line) => {
       // PENDING attribution renders as "Speaker ?" (marked as attributing):
       // an unconfirmed estimate never claims a numbered label in the prompt.
