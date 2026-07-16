@@ -12,7 +12,7 @@
  * - Accepts initialMessages and emits onHistoryChange after each settled
  *   exchange (AIV-24 persistence hooks).
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClaudeModel } from '../api/client';
 import { buildRequest, type HistoryExchange } from './buildRequest';
 import { streamClaudeText } from './claudeClient';
@@ -90,6 +90,18 @@ export function useCopilot(options: UseCopilotOptions): UseCopilot {
   const [isStreaming, setIsStreaming] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  // Unmount guard: the sidebar is keyed by sessionId, so starting a new
+  // session unmounts the previous sidebar mid-stream. The old stream must be
+  // aborted and its async callbacks must never touch state or report history
+  // (onHistoryChange feeds the NEW session's autosave) after unmount.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true; // StrictMode re-runs effects after cleanup
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
   // The ref is the authoritative message list: React 18 applies setState
   // updaters lazily, but streaming callbacks (and onHistoryChange in the
   // finally block) need the current list synchronously.
@@ -155,6 +167,7 @@ export function useCopilot(options: UseCopilotOptions): UseCopilot {
         let errorMessage: string | undefined;
         try {
           for await (const delta of stream(request, { signal: controller.signal })) {
+            if (!mountedRef.current) return; // unmounted mid-stream: drop it
             updateMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, text: m.text + delta } : m)),
             );
@@ -165,13 +178,17 @@ export function useCopilot(options: UseCopilotOptions): UseCopilot {
           }
         } finally {
           abortRef.current = null;
-          setIsStreaming(false);
-          updateMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId ? { ...m, streaming: false, error: errorMessage } : m,
-            ),
-          );
-          optionsRef.current.onHistoryChange?.(messagesRef.current);
+          // After unmount: no setState, and NEVER onHistoryChange — a stale
+          // stream must not pollute the next session's autosaved history.
+          if (mountedRef.current) {
+            setIsStreaming(false);
+            updateMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, streaming: false, error: errorMessage } : m,
+              ),
+            );
+            optionsRef.current.onHistoryChange?.(messagesRef.current);
+          }
         }
       })();
     },

@@ -252,6 +252,39 @@ describe('useCopilot', () => {
     expect(last).toHaveLength(3);
     expect(last[2].text).toBe('a');
   });
+  it('unmount mid-stream aborts the request and never emits onHistoryChange (review Major 4)', async () => {
+    const onHistoryChange = vi.fn();
+    let abortedSignal: AbortSignal | undefined;
+    const stream = fakeStream();
+    const wrapped: typeof stream.impl = (request, opts) => {
+      abortedSignal = opts?.signal;
+      return stream.impl(request, opts);
+    };
+    const source = createFixtureSource(entries);
+    const hook = renderHook(() =>
+      useCopilot({ transcriptSource: source, onHistoryChange, streamText: wrapped }),
+    );
+
+    act(() => hook.result.current.sendAutoPrompt());
+    await waitFor(() => expect(stream.calls).toHaveLength(1));
+    stream.emit('partial');
+    await waitFor(() => expect(hook.result.current.messages[0].text).toBe('partial'));
+    onHistoryChange.mockClear();
+
+    // The sidebar is keyed by sessionId: a new session unmounts it mid-stream.
+    hook.unmount();
+    expect(abortedSignal?.aborted).toBe(true);
+
+    // Feed the (already-aborted) generator so its finally block runs; the
+    // stale stream must never report history into the new session's autosave.
+    stream.emit('late');
+    stream.end();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onHistoryChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('deriveDividers', () => {
