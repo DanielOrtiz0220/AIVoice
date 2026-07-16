@@ -63,6 +63,20 @@ export function isMultiSource(deltas: readonly TranscriptDelta[]): boolean {
 }
 
 /**
+ * Mic-only view of the delta log (identity for single-source logs). The
+ * batch repair pass re-transcribes the SESSION BUFFER, which tees mic frames
+ * only — diffing it against tab turns would mis-correct them, so the repair
+ * fold must see the mic stream alone. Tab turn-finals AND their corrections
+ * (prefixed `tab:` turnIds) are excluded.
+ */
+export function micOnlyDeltas(deltas: readonly TranscriptDelta[]): readonly TranscriptDelta[] {
+  if (!isMultiSource(deltas)) return deltas;
+  return deltas.filter((d) =>
+    d.kind === 'turn-final' ? deltaSource(d) === 'mic' : !d.turnId.startsWith('tab:'),
+  );
+}
+
+/**
  * Merged chronological order for multi-source logs; identity (same array
  * reference) otherwise. Pure — never mutates the input.
  */

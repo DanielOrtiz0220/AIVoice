@@ -17,6 +17,7 @@
  * `{ status:'error' }` notice value and leaves the transcript untouched.
  * Never throws.
  */
+import { micOnlyDeltas } from '../transcript/chronology';
 import type { TranscriptStore } from '../transcript/store';
 import {
   computeRepairDeltas,
@@ -70,7 +71,10 @@ export async function runBatchRepair(options: RunBatchRepairOptions): Promise<Re
 
   try {
     const batchWords = normalizeBatchResponse(response);
-    const deltas = computeRepairDeltas(store.getDeltas(), batchWords);
+    // Two-stream sessions: the session buffer tees MIC frames only, so the
+    // diff must only see mic-stream deltas — tab turns are never "repaired"
+    // against audio they are not in. Identity for single-stream sessions.
+    const deltas = computeRepairDeltas(micOnlyDeltas(store.getDeltas()), batchWords);
     if (deltas.length === 0) {
       return { status: 'no-changes', batchWordCount: batchWords.length };
     }

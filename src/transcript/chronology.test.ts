@@ -187,3 +187,38 @@ describe('chronologicalDeltas — two-stream merge', () => {
     expect(ordered.map((d) => d.turnId)).toEqual(['mic:t0', 'ghost', 'tab:t0']);
   });
 });
+
+describe('micOnlyDeltas — repair pass targets the mic stream only', () => {
+  it('is identity for single-source logs; strips tab finals AND their corrections otherwise', async () => {
+    const { micOnlyDeltas } = await import('./chronology');
+    const single = logOf([{ turnId: 't1', speakerId: 'A', startMs: 0 }]);
+    expect(micOnlyDeltas(single)).toBe(single);
+
+    const store = createTranscriptStore();
+    store.append({
+      kind: 'turn-final',
+      turnId: 'mic:t0',
+      speakerId: 'mic:A',
+      attribution: 'FINALIZED',
+      text: 'm',
+      words: [word('m', 'mic:A', 0)],
+      source: 'mic',
+    });
+    store.append({
+      kind: 'turn-final',
+      turnId: 'tab:t0',
+      speakerId: 'tab:A',
+      attribution: 'FINALIZED',
+      text: 't',
+      words: [word('t', 'tab:A', 100)],
+      source: 'tab',
+    });
+    store.append({ kind: 'speaker-correction', turnId: 'tab:t0', speakerId: 'tab:B' });
+    store.append({ kind: 'speaker-correction', turnId: 'mic:t0', speakerId: 'mic:B' });
+    const micOnly = micOnlyDeltas(store.getDeltas());
+    expect(micOnly.map((d) => `${d.kind}:${d.turnId}`)).toEqual([
+      'turn-final:mic:t0',
+      'speaker-correction:mic:t0',
+    ]);
+  });
+});

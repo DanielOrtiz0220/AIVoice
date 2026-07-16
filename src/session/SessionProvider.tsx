@@ -40,6 +40,13 @@ import {
   type CaptureHandle,
 } from '../audio/capture';
 import { createSessionBuffer, type SessionBuffer } from '../audio/session-buffer';
+import {
+  requestTabAudio,
+  startTabPipeline,
+  tagTranscriptEvent,
+  TabAudioUnavailableError,
+  type StreamSource,
+} from '../capture/two-stream';
 import { AssemblyAIAdapter } from '../vendor/assemblyai';
 import { ReplayAdapter, parseTrace } from '../vendor/replay';
 import type { VendorAdapter, TranscriptEvent, TranscriptWord } from '../vendor/types';
@@ -97,6 +104,16 @@ export interface SessionContextValue {
   version: number;
   /** Batch-repair outcome from the last Stop (null until one runs). */
   repairNotice: RepairResult | null;
+  /**
+   * AIV-25 two-stream (Task 24, Chrome-only): "Capture remote call" toggle.
+   * Set pre-start; read at Start. Toggling mid-session has no effect on the
+   * running session (the UI disables the control while recording).
+   */
+  captureTab: boolean;
+  setCaptureTab(enabled: boolean): void;
+  /** Dismissible tab-capture notice (picker denied / share ended / error). */
+  tabNotice: string | null;
+  dismissTabNotice(): void;
   /** Resolved once per page load (?source / ?input / ?trace / ?speed / ?instant). */
   source: ResolvedSource;
   /**
@@ -176,12 +193,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [version, bumpVersion] = useReducer((x: number) => x + 1, 0);
   const [repairNotice, setRepairNotice] = useState<RepairResult | null>(null);
 
+  // ---- AIV-25 two-stream (Task 24, Chrome-only) ----
+  // "Capture remote call": read at Start (ref mirror — the toggle is set
+  // pre-start; flipping it mid-session must not affect the running session).
+  const [captureTab, setCaptureTabState] = useState(false);
+  const captureTabRef = useRef(false);
+  const setCaptureTab = useCallback((enabled: boolean) => {
+    captureTabRef.current = enabled;
+    setCaptureTabState(enabled);
+  }, []);
+  /** Dismissible notice: picker denied / share ended / tab stream error. */
+  const [tabNotice, setTabNotice] = useState<string | null>(null);
+  const dismissTabNotice = useCallback(() => setTabNotice(null), []);
+
   const storeRef = useRef<TranscriptStore | null>(null);
   const labelsRef = useRef<SpeakerLabelMap | null>(null);
   const partialsRef = useRef<Map<string, readonly TranscriptWord[]> | null>(null);
   const bufferRef = useRef<SessionBuffer | null>(null);
   const adapterRef = useRef<VendorAdapter | null>(null);
   const captureRef = useRef<CaptureHandle | null>(null);
+  // AIV-25 two-stream: the TAB stream's own adapter (second socket, second
+  // token mint) + worklet pipeline. Null in single-stream sessions.
+  const tabAdapterRef = useRef<VendorAdapter | null>(null);
+  const tabCaptureRef = useRef<CaptureHandle | null>(null);
   const playerRef = useRef<FixturePlayer | null>(null);
   const vendorMergeRef = useRef<((fromId: string, intoId: string) => void) | null>(null);
 
@@ -278,6 +312,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     partialsRef.current = new Map();
     bufferRef.current = createSessionBuffer();
     setRepairNotice(null);
+    setTabNotice(null);
     // AIV-24: a new session invalidates the single autosave slot; the first
     // autosaved write of THIS session recreates it.
     clearAutosaveSlot();
@@ -330,6 +365,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setPendingResume(null);
   }, []);
 
+  /** Tear down the TAB stream only — the mic path keeps running (AIV-25). */
+  const teardownTab = useCallback(async () => {
+    const capture = tabCaptureRef.current;
+    tabCaptureRef.current = null;
+    if (capture) await capture.stop().catch(() => {});
+    const adapter = tabAdapterRef.current;
+    tabAdapterRef.current = null;
+    if (adapter) await adapter.disconnect().catch(() => {});
+  }, []);
+
   /** Import: tear down any live capture, then restore + persist the doc. */
   const importSession = useCallback(
     async (doc: SessionDocumentV1): Promise<void> => {
@@ -342,13 +387,61 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         captureRef.current = null;
       }
       await stopCapture();
+      await teardownTab(); // AIV-25 two-stream: tab pipeline + adapter too
       const adapter = adapterRef.current;
       adapterRef.current = null;
       if (adapter) await adapter.disconnect().catch(() => {});
       applyRestore(doc);
       ensureAutosave().flush(); // imported session becomes the autosaved one
     },
-    [applyRestore, ensureAutosave],
+    [applyRestore, ensureAutosave, teardownTab],
+  );
+
+  /**
+   * AIV-25 two-stream: per-stream vendor-event handler. Events are TAGGED at
+   * ingest (mic:/tab: id prefixes + wallclock offset onto the session
+   * timeline) and stamped with their source. Lifecycle: only the MIC socket
+   * drives phase transitions; tab errors surface as a dismissible notice and
+   * tear down the tab stream while the mic continues.
+   */
+  const makeStreamHandler = useCallback(
+    (streamSource: StreamSource, getOffsetMs: () => number) =>
+      (e: TranscriptEvent) => {
+        if (e.type === 'session') {
+          if (streamSource === 'mic' && e.state === 'open') dispatch({ type: 'open' });
+          return;
+        }
+        if (e.type === 'error') {
+          if (streamSource === 'mic') {
+            dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
+          } else {
+            setTabNotice(`Tab stream error: ${e.error.message} — continuing with microphone only.`);
+            void teardownTab();
+          }
+          return;
+        }
+        const store = storeRef.current;
+        const labels = labelsRef.current;
+        const partials = partialsRef.current;
+        if (!store || !labels || !partials) return;
+        const tagged = tagTranscriptEvent(e, {
+          source: streamSource,
+          offsetMs: getOffsetMs(),
+        });
+        applyTranscriptEvent(tagged, {
+          store,
+          labels,
+          partials,
+          source: streamSource,
+          onVendorMerge: (fromId, intoId) => {
+            const handler = vendorMergeRef.current;
+            if (handler) handler(fromId, intoId);
+            else labels.merge(fromId, intoId);
+          },
+        });
+        bumpVersion();
+      },
+    [dispatch, teardownTab],
   );
 
   /** Shared vendor-event handler for the live + replay adapters. */
@@ -452,17 +545,48 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
 
     // live: real AssemblyAI socket + mic (or the paced-WAV input shim).
+    // AIV-25 two-stream (Chrome-only): with "Capture remote call" on, acquire
+    // tab audio FIRST (getDisplayMedia needs the Start click's transient user
+    // activation — no long awaits before the picker), then run a SECOND
+    // adapter (own socket, own single-use token mint) fed by the tab's own
+    // worklet pipeline. Denied picker → mic-only + dismissible notice.
+    let tabStream: MediaStream | null = null;
+    if (captureTabRef.current) {
+      setTabNotice(null);
+      try {
+        tabStream = await requestTabAudio();
+      } catch (err) {
+        tabStream = null;
+        setTabNotice(
+          err instanceof TabAudioUnavailableError
+            ? 'The shared tab has no audio — check "Also share tab audio" in the picker. Continuing with microphone only.'
+            : 'Tab capture was declined — continuing with microphone only.',
+        );
+      }
+    }
+    const sessionStartedAt = stateRef.current.startedAt ?? Date.now();
+    const twoStream = tabStream !== null;
+
     const adapter = new AssemblyAIAdapter();
     adapterRef.current = adapter;
-    adapter.onEvent(handleAdapterEvent);
+    // Single-stream sessions keep the legacy untagged path (no prefixes, no
+    // source stamps — byte-identical store shape); two-stream sessions tag
+    // BOTH streams so the shared label space never collides.
+    let micEpoch = sessionStartedAt;
+    adapter.onEvent(
+      twoStream
+        ? makeStreamHandler('mic', () => micEpoch - sessionStartedAt)
+        : handleAdapterEvent,
+    );
     try {
       await adapter.connect({
         sampleRate: 16000,
         encoding: 'pcm_s16le',
         getToken: mintAssemblyAIToken, // single-use temp token, minted per connect
       });
+      micEpoch = Date.now(); // this stream's t=0 on the wallclock
       const onFrame = (frame: Int16Array) => {
-        bufferRef.current?.append(frame); // tee for the batch repair pass
+        bufferRef.current?.append(frame); // tee for the batch repair pass (MIC ONLY)
         adapter.sendAudio(frame);
       };
       captureRef.current =
@@ -472,6 +596,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       adapterRef.current = null;
       await adapter.disconnect().catch(() => {});
+      if (tabStream) for (const track of tabStream.getTracks()) track.stop();
       dispatch({
         type: 'error',
         message:
@@ -480,8 +605,52 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             : (err as Error).message,
         fatal: true,
       });
+      return;
     }
-  }, [source, dispatch, constructSession, attachAutosave, handleAdapterEvent]);
+
+    if (tabStream) {
+      // Second stream: own adapter + own token mint + own worklet pipeline.
+      // Fail-soft — a tab failure never kills the mic session.
+      const tabAdapter = new AssemblyAIAdapter();
+      tabAdapterRef.current = tabAdapter;
+      let tabEpoch = Date.now();
+      tabAdapter.onEvent(makeStreamHandler('tab', () => tabEpoch - sessionStartedAt));
+      try {
+        await tabAdapter.connect({
+          sampleRate: 16000,
+          encoding: 'pcm_s16le',
+          getToken: mintAssemblyAIToken, // SECOND mint — temp tokens are single-use
+        });
+        tabEpoch = Date.now(); // this stream's t=0 on the wallclock
+        tabCaptureRef.current = await startTabPipeline(
+          tabStream,
+          (frame) => tabAdapter.sendAudio(frame), // NOT teed — repair stays mic-only
+          {
+            onEnded: () => {
+              // User hit Chrome's "Stop sharing" — mic continues.
+              setTabNotice('Tab sharing ended — continuing with microphone only.');
+              void teardownTab();
+            },
+          },
+        );
+      } catch (err) {
+        tabAdapterRef.current = null;
+        await tabAdapter.disconnect().catch(() => {});
+        for (const track of tabStream.getTracks()) track.stop();
+        setTabNotice(
+          `Tab stream failed to start: ${(err as Error).message} — continuing with microphone only.`,
+        );
+      }
+    }
+  }, [
+    source,
+    dispatch,
+    constructSession,
+    attachAutosave,
+    handleAdapterEvent,
+    makeStreamHandler,
+    teardownTab,
+  ]);
 
   const stop = useCallback(async (): Promise<void> => {
     const phase = stateRef.current.phase;
@@ -495,6 +664,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    await teardownTab(); // AIV-25 two-stream: tab pipeline + adapter first
     if (captureRef.current) {
       await captureRef.current.stop();
       captureRef.current = null;
@@ -517,7 +687,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setRepairNotice(result);
       bumpVersion();
     }
-  }, [dispatch]);
+  }, [dispatch, teardownTab]);
 
   // `?source=fixture` is a mic-less demo: playback begins on mount
   // (Stop pauses, Record resumes) — kept from the pre-provider bridge.
@@ -544,6 +714,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           : (partialsRef.current ?? undefined),
       version,
       repairNotice,
+      captureTab,
+      setCaptureTab,
+      tabNotice,
+      dismissTabNotice,
       source,
       vendorMergeRef,
       start,
@@ -560,6 +734,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       state,
       version,
       repairNotice,
+      captureTab,
+      setCaptureTab,
+      tabNotice,
+      dismissTabNotice,
       source,
       start,
       stop,
