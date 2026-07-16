@@ -1,0 +1,1265 @@
+{
+ "_note": "Live-style transcript for the repair diff tests: derived from fixtures/repair/batch-response.json turn structure with deterministic timestamp jitter. Seeded divergences: t6 misattributed to B (batch says speaker_0=A) and t3 has a text error (concert vs concern). t5 differs only in case/punctuation and must produce no delta.",
+ "deltas": [
+  {
+   "kind": "turn-final",
+   "turnId": "t1",
+   "speakerId": "A",
+   "attribution": "FINALIZED",
+   "text": "Alright, let us get started. Today we need to decide how we roll out the new transcription pipeline to our enterprise customers.",
+   "words": [
+    {
+     "text": "Alright,",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 700,
+     "endMs": 1020
+    },
+    {
+     "text": "let",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 1040,
+     "endMs": 1120
+    },
+    {
+     "text": "us",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 1220,
+     "endMs": 1320
+    },
+    {
+     "text": "get",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 1320,
+     "endMs": 1440
+    },
+    {
+     "text": "started.",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 1560,
+     "endMs": 1900
+    },
+    {
+     "text": "Today",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 2220,
+     "endMs": 2540
+    },
+    {
+     "text": "we",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 2560,
+     "endMs": 2640
+    },
+    {
+     "text": "need",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 2720,
+     "endMs": 2860
+    },
+    {
+     "text": "to",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 2860,
+     "endMs": 2920
+    },
+    {
+     "text": "decide",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 3020,
+     "endMs": 3440
+    },
+    {
+     "text": "how",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 3460,
+     "endMs": 3580
+    },
+    {
+     "text": "we",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 3600,
+     "endMs": 3720
+    },
+    {
+     "text": "roll",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 3820,
+     "endMs": 4000
+    },
+    {
+     "text": "out",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 4020,
+     "endMs": 4140
+    },
+    {
+     "text": "the",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 4240,
+     "endMs": 4290
+    },
+    {
+     "text": "new",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 4320,
+     "endMs": 4500
+    },
+    {
+     "text": "transcription",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 4500,
+     "endMs": 5070
+    },
+    {
+     "text": "pipeline",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 5220,
+     "endMs": 5960
+    },
+    {
+     "text": "to",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 5980,
+     "endMs": 6040
+    },
+    {
+     "text": "our",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 6160,
+     "endMs": 6240
+    },
+    {
+     "text": "enterprise",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 6300,
+     "endMs": 6729
+    },
+    {
+     "text": "customers.",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 6760,
+     "endMs": 7260
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t2",
+   "speakerId": "B",
+   "attribution": "FINALIZED",
+   "text": "Before we dive in, I want to flag that the latency numbers from last week were not great. We saw spikes above two seconds during the load test.",
+   "words": [
+    {
+     "text": "Before",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 8580,
+     "endMs": 8850
+    },
+    {
+     "text": "we",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 8840,
+     "endMs": 8960
+    },
+    {
+     "text": "dive",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 8940,
+     "endMs": 9200
+    },
+    {
+     "text": "in,",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 9340,
+     "endMs": 9500
+    },
+    {
+     "text": "I",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 9760,
+     "endMs": 9780
+    },
+    {
+     "text": "want",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 9880,
+     "endMs": 10030
+    },
+    {
+     "text": "to",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 9990,
+     "endMs": 10110
+    },
+    {
+     "text": "flag",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 10070,
+     "endMs": 10360
+    },
+    {
+     "text": "that",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 10430,
+     "endMs": 10560
+    },
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 10530,
+     "endMs": 10640
+    },
+    {
+     "text": "latency",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 10740,
+     "endMs": 11130
+    },
+    {
+     "text": "numbers",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 11160,
+     "endMs": 11460
+    },
+    {
+     "text": "from",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 11460,
+     "endMs": 11590
+    },
+    {
+     "text": "last",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 11700,
+     "endMs": 11960
+    },
+    {
+     "text": "week",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 11960,
+     "endMs": 12160
+    },
+    {
+     "text": "were",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 12240,
+     "endMs": 12320
+    },
+    {
+     "text": "not",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 12320,
+     "endMs": 12510
+    },
+    {
+     "text": "great.",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 12500,
+     "endMs": 12820
+    },
+    {
+     "text": "We",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 13570,
+     "endMs": 13700
+    },
+    {
+     "text": "saw",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 13700,
+     "endMs": 13900
+    },
+    {
+     "text": "spikes",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 14060,
+     "endMs": 14360
+    },
+    {
+     "text": "above",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 14380,
+     "endMs": 14600
+    },
+    {
+     "text": "two",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 14620,
+     "endMs": 14810
+    },
+    {
+     "text": "seconds",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 14900,
+     "endMs": 15360
+    },
+    {
+     "text": "during",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 15360,
+     "endMs": 15590
+    },
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 15680,
+     "endMs": 15740
+    },
+    {
+     "text": "load",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 15740,
+     "endMs": 15940
+    },
+    {
+     "text": "test.",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 15940,
+     "endMs": 17540
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t3",
+   "speakerId": "A",
+   "attribution": "FINALIZED",
+   "text": "That is a fair concert. My proposal is that we start with a staged rollout. Ten percent of traffic in the first week, then fifty, then everyone.",
+   "words": [
+    {
+     "text": "That",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 17630,
+     "endMs": 17800
+    },
+    {
+     "text": "is",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 17920,
+     "endMs": 18010
+    },
+    {
+     "text": "a",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 18080,
+     "endMs": 18090
+    },
+    {
+     "text": "fair",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 18060,
+     "endMs": 18240
+    },
+    {
+     "text": "concert.",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 18320,
+     "endMs": 19240
+    },
+    {
+     "text": "My",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 19240,
+     "endMs": 19390
+    },
+    {
+     "text": "proposal",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 19460,
+     "endMs": 19940
+    },
+    {
+     "text": "is",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 19960,
+     "endMs": 20030
+    },
+    {
+     "text": "that",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20020,
+     "endMs": 20150
+    },
+    {
+     "text": "we",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20220,
+     "endMs": 20340
+    },
+    {
+     "text": "start",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20340,
+     "endMs": 20540
+    },
+    {
+     "text": "with",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20620,
+     "endMs": 20710
+    },
+    {
+     "text": "a",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20670,
+     "endMs": 20780
+    },
+    {
+     "text": "staged",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 20800,
+     "endMs": 21160
+    },
+    {
+     "text": "rollout.",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 21280,
+     "endMs": 21710
+    },
+    {
+     "text": "Ten",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 21950,
+     "endMs": 22160
+    },
+    {
+     "text": "percent",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 22300,
+     "endMs": 22600
+    },
+    {
+     "text": "of",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 22600,
+     "endMs": 22680
+    },
+    {
+     "text": "traffic",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 22680,
+     "endMs": 23020
+    },
+    {
+     "text": "in",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 23100,
+     "endMs": 23190
+    },
+    {
+     "text": "the",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 23160,
+     "endMs": 23260
+    },
+    {
+     "text": "first",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 23360,
+     "endMs": 23620
+    },
+    {
+     "text": "week,",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 23620,
+     "endMs": 23810
+    },
+    {
+     "text": "then",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 23900,
+     "endMs": 24130
+    },
+    {
+     "text": "fifty,",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 24220,
+     "endMs": 24740
+    },
+    {
+     "text": "then",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 24740,
+     "endMs": 25030
+    },
+    {
+     "text": "everyone.",
+     "speakerId": "A",
+     "attribution": "FINALIZED",
+     "startMs": 25140,
+     "endMs": 25680
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t4",
+   "speakerId": "C",
+   "attribution": "FINALIZED",
+   "text": "I like the staged approach, but ten percent feels too cautious. We already ran the pilot for a month without incidents.",
+   "words": [
+    {
+     "text": "I",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 27000,
+     "endMs": 27010
+    },
+    {
+     "text": "like",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 27000,
+     "endMs": 27180
+    },
+    {
+     "text": "the",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 27280,
+     "endMs": 27380
+    },
+    {
+     "text": "staged",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 27400,
+     "endMs": 27700
+    },
+    {
+     "text": "approach,",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 27700,
+     "endMs": 28070
+    },
+    {
+     "text": "but",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 28220,
+     "endMs": 28410
+    },
+    {
+     "text": "ten",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 28440,
+     "endMs": 28530
+    },
+    {
+     "text": "percent",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 28680,
+     "endMs": 29020
+    },
+    {
+     "text": "feels",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 29020,
+     "endMs": 29380
+    },
+    {
+     "text": "too",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 29360,
+     "endMs": 29540
+    },
+    {
+     "text": "cautious.",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 29640,
+     "endMs": 30180
+    },
+    {
+     "text": "We",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 30940,
+     "endMs": 31040
+    },
+    {
+     "text": "already",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 31120,
+     "endMs": 31480
+    },
+    {
+     "text": "ran",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 31480,
+     "endMs": 31620
+    },
+    {
+     "text": "the",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 31600,
+     "endMs": 31670
+    },
+    {
+     "text": "pilot",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 31820,
+     "endMs": 32120
+    },
+    {
+     "text": "for",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 32160,
+     "endMs": 32239
+    },
+    {
+     "text": "a",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 32360,
+     "endMs": 32380
+    },
+    {
+     "text": "month",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 32420,
+     "endMs": 32580
+    },
+    {
+     "text": "without",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 32619,
+     "endMs": 32900
+    },
+    {
+     "text": "incidents.",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 33020,
+     "endMs": 33500
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t5",
+   "speakerId": "B",
+   "attribution": "FINALIZED",
+   "text": "the pilot only covered small workspaces though enterprise accounts push ten times the audio volume and the diarization service has never seen that load",
+   "words": [
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 34790,
+     "endMs": 34870
+    },
+    {
+     "text": "pilot",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 34980,
+     "endMs": 35300
+    },
+    {
+     "text": "only",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 35300,
+     "endMs": 35500
+    },
+    {
+     "text": "covered",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 35620,
+     "endMs": 35840
+    },
+    {
+     "text": "small",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 35900,
+     "endMs": 36140
+    },
+    {
+     "text": "workspaces",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 36180,
+     "endMs": 36810
+    },
+    {
+     "text": "though",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 36940,
+     "endMs": 37160
+    },
+    {
+     "text": "enterprise",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 37800,
+     "endMs": 38220
+    },
+    {
+     "text": "accounts",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 38340,
+     "endMs": 38700
+    },
+    {
+     "text": "push",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 38760,
+     "endMs": 38980
+    },
+    {
+     "text": "ten",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 39000,
+     "endMs": 39180
+    },
+    {
+     "text": "times",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 39300,
+     "endMs": 39640
+    },
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 39609,
+     "endMs": 39700
+    },
+    {
+     "text": "audio",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 39800,
+     "endMs": 40100
+    },
+    {
+     "text": "volume",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 40080,
+     "endMs": 40660
+    },
+    {
+     "text": "and",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 40640,
+     "endMs": 40710
+    },
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 40800,
+     "endMs": 40880
+    },
+    {
+     "text": "diarization",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 40880,
+     "endMs": 41569
+    },
+    {
+     "text": "service",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 41740,
+     "endMs": 42040
+    },
+    {
+     "text": "has",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 42040,
+     "endMs": 42160
+    },
+    {
+     "text": "never",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 42160,
+     "endMs": 42390
+    },
+    {
+     "text": "seen",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 42450,
+     "endMs": 42690
+    },
+    {
+     "text": "that",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 42700,
+     "endMs": 42840
+    },
+    {
+     "text": "load",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 42960,
+     "endMs": 43300
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t6",
+   "speakerId": "B",
+   "attribution": "FINALIZED",
+   "text": "Good point. So what if we keep ten percent for the first week, but we pick accounts that are representative of heavy usage instead of choosing randomly?",
+   "words": [
+    {
+     "text": "Good",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 44620,
+     "endMs": 44780
+    },
+    {
+     "text": "point.",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 44780,
+     "endMs": 45420
+    },
+    {
+     "text": "So",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 45560,
+     "endMs": 45680
+    },
+    {
+     "text": "what",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 45700,
+     "endMs": 45780
+    },
+    {
+     "text": "if",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 45860,
+     "endMs": 45989
+    },
+    {
+     "text": "we",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 45980,
+     "endMs": 46100
+    },
+    {
+     "text": "keep",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 46100,
+     "endMs": 46340
+    },
+    {
+     "text": "ten",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 46410,
+     "endMs": 46640
+    },
+    {
+     "text": "percent",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 46700,
+     "endMs": 47140
+    },
+    {
+     "text": "for",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 47220,
+     "endMs": 47330
+    },
+    {
+     "text": "the",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 47320,
+     "endMs": 47400
+    },
+    {
+     "text": "first",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 47400,
+     "endMs": 47650
+    },
+    {
+     "text": "week,",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 47760,
+     "endMs": 48220
+    },
+    {
+     "text": "but",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 48200,
+     "endMs": 48330
+    },
+    {
+     "text": "we",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 48420,
+     "endMs": 48580
+    },
+    {
+     "text": "pick",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 48560,
+     "endMs": 48700
+    },
+    {
+     "text": "accounts",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 48760,
+     "endMs": 49140
+    },
+    {
+     "text": "that",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 49250,
+     "endMs": 49320
+    },
+    {
+     "text": "are",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 49320,
+     "endMs": 49400
+    },
+    {
+     "text": "representative",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 49540,
+     "endMs": 50220
+    },
+    {
+     "text": "of",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 50200,
+     "endMs": 50280
+    },
+    {
+     "text": "heavy",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 50280,
+     "endMs": 50560
+    },
+    {
+     "text": "usage",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 50760,
+     "endMs": 51140
+    },
+    {
+     "text": "instead",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 51160,
+     "endMs": 51540
+    },
+    {
+     "text": "of",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 51640,
+     "endMs": 51760
+    },
+    {
+     "text": "choosing",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 51760,
+     "endMs": 52080
+    },
+    {
+     "text": "randomly?",
+     "speakerId": "B",
+     "attribution": "FINALIZED",
+     "startMs": 52140,
+     "endMs": 52700
+    }
+   ]
+  },
+  {
+   "kind": "turn-final",
+   "turnId": "t7",
+   "speakerId": "C",
+   "attribution": "FINALIZED",
+   "text": "That works for me. We could take the top twenty accounts by streaming hours and invite them into an early access program.",
+   "words": [
+    {
+     "text": "That",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 54080,
+     "endMs": 54200
+    },
+    {
+     "text": "works",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 54220,
+     "endMs": 54460
+    },
+    {
+     "text": "for",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 54460,
+     "endMs": 54560
+    },
+    {
+     "text": "me.",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 54660,
+     "endMs": 54840
+    },
+    {
+     "text": "We",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 55680,
+     "endMs": 55760
+    },
+    {
+     "text": "could",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 55840,
+     "endMs": 55940
+    },
+    {
+     "text": "take",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 55960,
+     "endMs": 56100
+    },
+    {
+     "text": "the",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 56120,
+     "endMs": 56220
+    },
+    {
+     "text": "top",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 56360,
+     "endMs": 56540
+    },
+    {
+     "text": "twenty",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 56600,
+     "endMs": 56820
+    },
+    {
+     "text": "accounts",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 56940,
+     "endMs": 57340
+    },
+    {
+     "text": "by",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 57340,
+     "endMs": 57460
+    },
+    {
+     "text": "streaming",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 57620,
+     "endMs": 57940
+    },
+    {
+     "text": "hours",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 58080,
+     "endMs": 58360
+    },
+    {
+     "text": "and",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 58340,
+     "endMs": 58420
+    },
+    {
+     "text": "invite",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 58520,
+     "endMs": 58840
+    },
+    {
+     "text": "them",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 58820,
+     "endMs": 58900
+    },
+    {
+     "text": "into",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 58940,
+     "endMs": 59120
+    },
+    {
+     "text": "an",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 59190,
+     "endMs": 59300
+    },
+    {
+     "text": "early",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 59320,
+     "endMs": 59560
+    },
+    {
+     "text": "access",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 59720,
+     "endMs": 60020
+    },
+    {
+     "text": "program.",
+     "speakerId": "C",
+     "attribution": "FINALIZED",
+     "startMs": 60080,
+     "endMs": 60520
+    }
+   ]
+  }
+ ]
+}

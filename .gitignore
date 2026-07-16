@@ -1,2 +1,7 @@
 # macOS Finder metadata
 .DS_Store
+
+# Env & build artifacts
+.env
+node_modules/
+dist/

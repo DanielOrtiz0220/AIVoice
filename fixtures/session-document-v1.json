@@ -1,0 +1,70 @@
+{
+  "schema": "aivoice.session",
+  "version": 1,
+  "metadata": {
+    "sessionId": "fixture-v1-0001",
+    "startedAt": 1750000000000,
+    "durationMs": 95000,
+    "vendor": "assemblyai",
+    "models": ["claude-opus-4-8"]
+  },
+  "transcript": {
+    "deltas": [
+      {
+        "seq": 0,
+        "at": 1750000001000,
+        "kind": "turn-final",
+        "turnId": "t1",
+        "speakerId": "spk_1",
+        "attribution": "FINALIZED",
+        "text": "Let's review the proposal together.",
+        "words": [
+          { "text": "Let's", "speakerId": "spk_1", "attribution": "FINALIZED", "startMs": 0, "endMs": 300 },
+          { "text": "review", "speakerId": "spk_1", "attribution": "FINALIZED", "startMs": 300, "endMs": 700 },
+          { "text": "the", "speakerId": "spk_1", "attribution": "FINALIZED", "startMs": 700, "endMs": 850 },
+          { "text": "proposal", "speakerId": "spk_1", "attribution": "FINALIZED", "startMs": 850, "endMs": 1400 },
+          { "text": "together.", "speakerId": "spk_1", "attribution": "FINALIZED", "startMs": 1400, "endMs": 1900 }
+        ]
+      },
+      {
+        "seq": 1,
+        "at": 1750000004000,
+        "kind": "turn-final",
+        "turnId": "t2",
+        "speakerId": "spk_2",
+        "attribution": "FINALIZED",
+        "text": "Sounds good, I have some notes.",
+        "words": [
+          { "text": "Sounds", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 3000, "endMs": 3400 },
+          { "text": "good,", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 3400, "endMs": 3800 },
+          { "text": "I", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 3800, "endMs": 3900 },
+          { "text": "have", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 3900, "endMs": 4200 },
+          { "text": "some", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 4200, "endMs": 4500 },
+          { "text": "notes.", "speakerId": "spk_2", "attribution": "FINALIZED", "startMs": 4500, "endMs": 5000 }
+        ]
+      },
+      {
+        "seq": 2,
+        "at": 1750000006000,
+        "kind": "speaker-correction",
+        "turnId": "t2",
+        "speakerId": "spk_2"
+      }
+    ]
+  },
+  "speakers": {
+    "labels": { "spk_1": "Alice", "spk_2": "Speaker 2" },
+    "merges": []
+  },
+  "copilot": {
+    "exchanges": [
+      {
+        "kind": "freeform",
+        "prompt": "What are they discussing?",
+        "response": "They are reviewing a proposal together; Alice suggested going through it and the other speaker has notes prepared.",
+        "model": "claude-opus-4-8",
+        "atMs": 1750000060000
+      }
+    ]
+  }
+}

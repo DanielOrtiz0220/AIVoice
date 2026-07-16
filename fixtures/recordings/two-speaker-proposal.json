@@ -1,0 +1,149 @@
+{
+  "schema": "aivoice.trace",
+  "version": 1,
+  "meta": {
+    "title": "two-speaker-proposal",
+    "authoring": "hand-authored to the TranscriptEvent schema (plan Task 18); re-capture from a real run via the ?dump=1 event tee once live works — see scripts/record-events.md",
+    "wireBehavior": "mirrors the verified AssemblyAI v3 wire behavior: per-word speaker PRESENT on finals (attribution FINALIZED), ABSENT while pending (speakerId null, attribution PENDING)"
+  },
+  "events": [
+    {
+      "atMs": 0,
+      "event": {
+        "type": "partial",
+        "turnId": "turn_0",
+        "words": [
+          { "text": "Thanks", "speakerId": null, "attribution": "PENDING", "startMs": 0, "endMs": 180 },
+          { "text": "for", "speakerId": null, "attribution": "PENDING", "startMs": 200, "endMs": 320 }
+        ]
+      }
+    },
+    {
+      "atMs": 350,
+      "event": {
+        "type": "partial",
+        "turnId": "turn_0",
+        "words": [
+          { "text": "Thanks", "speakerId": null, "attribution": "PENDING", "startMs": 0, "endMs": 180 },
+          { "text": "for", "speakerId": null, "attribution": "PENDING", "startMs": 200, "endMs": 320 },
+          { "text": "joining,", "speakerId": null, "attribution": "PENDING", "startMs": 340, "endMs": 620 },
+          { "text": "let's", "speakerId": null, "attribution": "PENDING", "startMs": 640, "endMs": 820 }
+        ]
+      }
+    },
+    {
+      "atMs": 900,
+      "event": {
+        "type": "final",
+        "turnId": "turn_0",
+        "text": "Thanks for joining, let's review the budget.",
+        "words": [
+          { "text": "Thanks", "speakerId": "A", "attribution": "FINALIZED", "startMs": 0, "endMs": 180 },
+          { "text": "for", "speakerId": "A", "attribution": "FINALIZED", "startMs": 200, "endMs": 320 },
+          { "text": "joining,", "speakerId": "A", "attribution": "FINALIZED", "startMs": 340, "endMs": 620 },
+          { "text": "let's", "speakerId": "A", "attribution": "FINALIZED", "startMs": 640, "endMs": 820 },
+          { "text": "review", "speakerId": "A", "attribution": "FINALIZED", "startMs": 840, "endMs": 1060 },
+          { "text": "the", "speakerId": "A", "attribution": "FINALIZED", "startMs": 1080, "endMs": 1160 },
+          { "text": "budget.", "speakerId": "A", "attribution": "FINALIZED", "startMs": 1180, "endMs": 1480 }
+        ]
+      }
+    },
+    {
+      "atMs": 1500,
+      "event": {
+        "type": "partial",
+        "turnId": "turn_1",
+        "words": [
+          { "text": "I", "speakerId": null, "attribution": "PENDING", "startMs": 1600, "endMs": 1680 },
+          { "text": "propose", "speakerId": null, "attribution": "PENDING", "startMs": 1700, "endMs": 1980 },
+          { "text": "we", "speakerId": null, "attribution": "PENDING", "startMs": 2000, "endMs": 2080 }
+        ]
+      }
+    },
+    {
+      "atMs": 2300,
+      "event": {
+        "type": "final",
+        "turnId": "turn_1",
+        "text": "I propose we increase the marketing budget by twenty percent next quarter.",
+        "words": [
+          { "text": "I", "speakerId": "B", "attribution": "FINALIZED", "startMs": 1600, "endMs": 1680 },
+          { "text": "propose", "speakerId": "B", "attribution": "FINALIZED", "startMs": 1700, "endMs": 1980 },
+          { "text": "we", "speakerId": "B", "attribution": "FINALIZED", "startMs": 2000, "endMs": 2080 },
+          { "text": "increase", "speakerId": "B", "attribution": "FINALIZED", "startMs": 2100, "endMs": 2380 },
+          { "text": "the", "speakerId": "B", "attribution": "FINALIZED", "startMs": 2400, "endMs": 2480 },
+          { "text": "marketing", "speakerId": "B", "attribution": "FINALIZED", "startMs": 2500, "endMs": 2840 },
+          { "text": "budget", "speakerId": "B", "attribution": "FINALIZED", "startMs": 2860, "endMs": 3120 },
+          { "text": "by", "speakerId": "B", "attribution": "FINALIZED", "startMs": 3140, "endMs": 3220 },
+          { "text": "twenty", "speakerId": "B", "attribution": "FINALIZED", "startMs": 3240, "endMs": 3480 },
+          { "text": "percent", "speakerId": "B", "attribution": "FINALIZED", "startMs": 3500, "endMs": 3780 },
+          { "text": "next", "speakerId": "B", "attribution": "FINALIZED", "startMs": 3800, "endMs": 3960 },
+          { "text": "quarter.", "speakerId": "B", "attribution": "FINALIZED", "startMs": 3980, "endMs": 4300 }
+        ]
+      }
+    },
+    {
+      "atMs": 3100,
+      "event": {
+        "type": "partial",
+        "turnId": "turn_2",
+        "words": [
+          { "text": "That", "speakerId": null, "attribution": "PENDING", "startMs": 4400, "endMs": 4560 },
+          { "text": "sounds", "speakerId": null, "attribution": "PENDING", "startMs": 4580, "endMs": 4820 }
+        ]
+      }
+    },
+    {
+      "atMs": 3700,
+      "event": {
+        "type": "final",
+        "turnId": "turn_2",
+        "text": "That sounds ambitious, can we afford it?",
+        "words": [
+          { "text": "That", "speakerId": "A", "attribution": "FINALIZED", "startMs": 4400, "endMs": 4560 },
+          { "text": "sounds", "speakerId": "A", "attribution": "FINALIZED", "startMs": 4580, "endMs": 4820 },
+          { "text": "ambitious,", "speakerId": "A", "attribution": "FINALIZED", "startMs": 4840, "endMs": 5200 },
+          { "text": "can", "speakerId": "A", "attribution": "FINALIZED", "startMs": 5220, "endMs": 5340 },
+          { "text": "we", "speakerId": "A", "attribution": "FINALIZED", "startMs": 5360, "endMs": 5440 },
+          { "text": "afford", "speakerId": "A", "attribution": "FINALIZED", "startMs": 5460, "endMs": 5700 },
+          { "text": "it?", "speakerId": "A", "attribution": "FINALIZED", "startMs": 5720, "endMs": 5860 }
+        ]
+      }
+    },
+    {
+      "atMs": 4300,
+      "event": {
+        "type": "final",
+        "turnId": "turn_3",
+        "text": "Yes, our second quarter numbers support it.",
+        "words": [
+          { "text": "Yes,", "speakerId": "A", "attribution": "FINALIZED", "startMs": 6000, "endMs": 6180 },
+          { "text": "our", "speakerId": "A", "attribution": "FINALIZED", "startMs": 6200, "endMs": 6300 },
+          { "text": "second", "speakerId": "A", "attribution": "FINALIZED", "startMs": 6320, "endMs": 6560 },
+          { "text": "quarter", "speakerId": "A", "attribution": "FINALIZED", "startMs": 6580, "endMs": 6860 },
+          { "text": "numbers", "speakerId": "A", "attribution": "FINALIZED", "startMs": 6880, "endMs": 7160 },
+          { "text": "support", "speakerId": "A", "attribution": "FINALIZED", "startMs": 7180, "endMs": 7440 },
+          { "text": "it.", "speakerId": "A", "attribution": "FINALIZED", "startMs": 7460, "endMs": 7580 }
+        ]
+      }
+    },
+    {
+      "atMs": 4900,
+      "event": {
+        "type": "speaker-correction",
+        "turnId": "turn_3",
+        "words": [
+          { "text": "Yes,", "speakerId": "B", "attribution": "FINALIZED", "startMs": 6000, "endMs": 6180 },
+          { "text": "our", "speakerId": "B", "attribution": "FINALIZED", "startMs": 6200, "endMs": 6300 },
+          { "text": "second", "speakerId": "B", "attribution": "FINALIZED", "startMs": 6320, "endMs": 6560 },
+          { "text": "quarter", "speakerId": "B", "attribution": "FINALIZED", "startMs": 6580, "endMs": 6860 },
+          { "text": "numbers", "speakerId": "B", "attribution": "FINALIZED", "startMs": 6880, "endMs": 7160 },
+          { "text": "support", "speakerId": "B", "attribution": "FINALIZED", "startMs": 7180, "endMs": 7440 },
+          { "text": "it.", "speakerId": "B", "attribution": "FINALIZED", "startMs": 7460, "endMs": 7580 }
+        ]
+      }
+    },
+    { "atMs": 5400, "event": { "type": "session", "state": "closing" } },
+    { "atMs": 5500, "event": { "type": "session", "state": "closed" } }
+  ]
+}
