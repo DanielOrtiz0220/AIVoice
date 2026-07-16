@@ -35,4 +35,11 @@ export const env = {
   ELEVENLABS_API_KEY: read('ELEVENLABS_API_KEY', ['ELEVENLABS_API_KEY__AIVOICE_V1']),
   SPEECHMATICS_API_KEY: read('SPEECHMATICS_API_KEY'),
   SONIOX_API_KEY: read('SONIOX_API_KEY'),
+  // Extra origins allowed to call /api/* (comma-separated full origins,
+  // e.g. "https://app.example.com"). Same-origin requests are always allowed;
+  // see server/security.ts.
+  ALLOWED_ORIGINS: (read('ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0),
 } as const;
