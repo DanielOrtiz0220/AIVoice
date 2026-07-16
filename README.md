@@ -89,6 +89,18 @@ Pieces:
 
 **Integration point (Task 19 — session controller):** on Start create `createSessionBuffer()` and tee every capture frame into it; on Stop, when `buffer.durationMs() >= MIN_REPAIR_AUDIO_MS` (5 s), call `runBatchRepair({wavBlob: buffer.toWavBlob(), store})` and surface the returned notice; on Restart call `buffer.clear()`. Until Task 19 lands, the crude Task 7 wiring in `src/live/useLiveSession.ts` does exactly this (see `repairNotice`).
 
+## Security posture (PoC)
+
+The Hono server fronts real vendor keys, so `/api/*` is gated even in this PoC (review hardening pass):
+
+- **Same-origin enforcement** — requests carrying an `Origin`/`Referer` must match the effective request host (`X-Forwarded-Host` from the Vite/preview proxy, else `Host`) or an origin listed in the optional `ALLOWED_ORIGINS` env var (comma-separated full origins). Browsers attach `Origin` to all cross-site fetches, so other sites cannot script these endpoints. Requests with no `Origin`/`Referer` (curl, scripts) are allowed — this is deliberate PoC pragmatism, not auth.
+- **Per-IP rate limiting** — in-memory token bucket (120 burst, 2 req/s refill) keyed on the first `X-Forwarded-For` hop; excess returns 429.
+- **Body-size caps** — 5 MB for JSON bodies (`/api/claude` prompts), ~61 MB for `/api/repair` uploads, checked against `Content-Length` before parsing and against actual parsed bytes after.
+- **`/api/repair` upload validation** — multipart-only (415 otherwise), file capped at 60 MB (≈30 min of 16 kHz mono s16le), WAV magic/format check (RIFF/WAVE, PCM, mono, 16 kHz, 16-bit — exactly what `src/audio/session-buffer.ts` produces), 5-minute upstream timeout, and generic upstream error responses (vendor error bodies are logged server-side, never echoed to clients).
+- **Vite dev server** — binds 0.0.0.0 for the sandbox preview proxy but restricts `allowedHosts` to `localhost` + `.vorflux.com` (was `true`).
+
+**What production would need instead:** real authentication (per-user sessions/bearer tokens) in front of every key-backed endpoint, TLS end-to-end, persistent rate limiting, and vendor-side spend caps. The origin check alone does not stop a non-browser attacker who can reach the server directly.
+
 ## Architecture & contracts
 
 ```
