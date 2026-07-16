@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSession } from '../session/SessionProvider';
 import { formatClock } from '../session/controller';
 import type { SessionDocumentV1 } from '../session/document';
+import ModalDialog from './ModalDialog';
 
 export default function SessionLibrary() {
   const { library, libraryUnavailable, importSession, phase, sessionId } = useSession();
@@ -108,15 +109,14 @@ export default function SessionLibrary() {
       )}
 
       {open && (
-        <div className="dialog-overlay">
-          <div
-            className="dialog library-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="library-title"
-            data-testid="library-panel"
-          >
-            <h2 id="library-title">Session library</h2>
+        <ModalDialog
+          labelledBy="library-title"
+          testId="library-panel"
+          role="dialog"
+          className="library-dialog"
+          onClose={() => setOpen(false)} // Escape = Close
+        >
+          <h2 id="library-title">Session library</h2>
             {error && (
               <p role="alert" data-testid="library-error">
                 {error}
@@ -168,77 +168,68 @@ export default function SessionLibrary() {
                 })}
               </ul>
             )}
-            <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => setOpen(false)}>
-                Close
-              </button>
-            </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setOpen(false)}>
+              Close
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       {pendingOpen && (
-        <div className="dialog-overlay">
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="library-open-confirm-title"
-            data-testid="library-open-confirm"
-          >
-            <h2 id="library-open-confirm-title">Replace the current session?</h2>
-            <p>
-              Opening this session will end and replace the session in progress. This cannot be
-              undone.
-            </p>
-            <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => setPendingOpen(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  const doc = pendingOpen;
-                  setPendingOpen(null);
-                  if (doc) void openSession(doc);
-                }}
-              >
-                Replace session
-              </button>
-            </div>
+        <ModalDialog
+          labelledBy="library-open-confirm-title"
+          testId="library-open-confirm"
+          onClose={() => setPendingOpen(null)} // Escape = Cancel
+        >
+          <h2 id="library-open-confirm-title">Replace the current session?</h2>
+          <p>
+            Opening this session will end and replace the session in progress. This cannot be
+            undone.
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setPendingOpen(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                const doc = pendingOpen;
+                setPendingOpen(null);
+                if (doc) void openSession(doc);
+              }}
+            >
+              Replace session
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
 
       {pendingDelete && (
-        <div className="dialog-overlay">
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="library-delete-confirm-title"
-            data-testid="library-delete-confirm"
-          >
-            <h2 id="library-delete-confirm-title">Delete this session?</h2>
-            <p>
-              The session from {new Date(pendingDelete.metadata.startedAt).toLocaleString()} will
-              be removed from the library. This cannot be undone.
-            </p>
-            <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => setPendingDelete(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn danger primary"
-                onClick={() => void handleDelete(pendingDelete)}
-              >
-                Delete session
-              </button>
-            </div>
+        <ModalDialog
+          labelledBy="library-delete-confirm-title"
+          testId="library-delete-confirm"
+          onClose={() => setPendingDelete(null)} // Escape = Cancel
+        >
+          <h2 id="library-delete-confirm-title">Delete this session?</h2>
+          <p>
+            The session from {new Date(pendingDelete.metadata.startedAt).toLocaleString()} will
+            be removed from the library. This cannot be undone.
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn danger primary"
+              onClick={() => void handleDelete(pendingDelete)}
+            >
+              Delete session
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </>
   );

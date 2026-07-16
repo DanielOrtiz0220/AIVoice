@@ -8,6 +8,7 @@
  */
 import { useSession } from '../session/SessionProvider';
 import { formatClock } from '../session/controller';
+import ModalDialog from './ModalDialog';
 
 export default function ResumePrompt() {
   const { pendingResume, resumeAutosave, discardAutosave, phase } = useSession();
@@ -18,33 +19,27 @@ export default function ResumePrompt() {
   const speakerCount = Object.keys(pendingResume.speakers.labels).length;
 
   return (
-    <div className="dialog-overlay">
-      <div
-        className="dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="resume-title"
-        data-testid="resume-prompt"
-      >
-        <h2 id="resume-title">Resume previous session?</h2>
-        <p>
-          An unsaved session from this browser was found — {speakerCount}{' '}
-          {speakerCount === 1 ? 'speaker' : 'speakers'},{' '}
-          {pendingResume.transcript.deltas.length} transcript update
-          {pendingResume.transcript.deltas.length === 1 ? '' : 's'}.
-        </p>
-        <p className="meta">
-          {new Date(startedAt).toLocaleString()} · {formatClock(durationMs)}
-        </p>
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={discardAutosave}>
-            Discard
-          </button>
-          <button type="button" className="btn primary" onClick={resumeAutosave}>
-            Resume
-          </button>
-        </div>
+    // No onClose: dismissing must be an EXPLICIT Resume/Discard choice —
+    // Escape silently picking either one would surprise the user.
+    <ModalDialog labelledBy="resume-title" testId="resume-prompt">
+      <h2 id="resume-title">Resume previous session?</h2>
+      <p>
+        An unsaved session from this browser was found — {speakerCount}{' '}
+        {speakerCount === 1 ? 'speaker' : 'speakers'},{' '}
+        {pendingResume.transcript.deltas.length} transcript update
+        {pendingResume.transcript.deltas.length === 1 ? '' : 's'}.
+      </p>
+      <p className="meta">
+        {new Date(startedAt).toLocaleString()} · {formatClock(durationMs)}
+      </p>
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={discardAutosave}>
+          Discard
+        </button>
+        <button type="button" className="btn primary" onClick={resumeAutosave}>
+          Resume
+        </button>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

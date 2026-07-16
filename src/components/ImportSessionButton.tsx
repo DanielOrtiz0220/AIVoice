@@ -15,6 +15,7 @@ import {
   parseSessionDocument,
   type SessionDocumentV1,
 } from '../session/document';
+import ModalDialog from './ModalDialog';
 
 function readFileText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -96,37 +97,33 @@ export default function ImportSessionButton() {
         </span>
       )}
       {pendingDoc && (
-        <div className="dialog-overlay">
-          <div
-            className="dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="import-confirm-title"
-            data-testid="import-confirm"
-          >
-            <h2 id="import-confirm-title">Replace the current session?</h2>
-            <p>
-              Importing this file will end and replace the session in progress. This cannot be
-              undone.
-            </p>
-            <div className="dialog-actions">
-              <button type="button" className="btn" onClick={() => setPendingDoc(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  const doc = pendingDoc;
-                  setPendingDoc(null);
-                  if (doc) void importSession(doc);
-                }}
-              >
-                Replace session
-              </button>
-            </div>
+        <ModalDialog
+          labelledBy="import-confirm-title"
+          testId="import-confirm"
+          onClose={() => setPendingDoc(null)} // Escape = Cancel
+        >
+          <h2 id="import-confirm-title">Replace the current session?</h2>
+          <p>
+            Importing this file will end and replace the session in progress. This cannot be
+            undone.
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setPendingDoc(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                const doc = pendingDoc;
+                setPendingDoc(null);
+                if (doc) void importSession(doc);
+              }}
+            >
+              Replace session
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </>
   );
