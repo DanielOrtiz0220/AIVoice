@@ -42,24 +42,38 @@ export async function startPcmPipeline(
   stream: MediaStream,
   onFrame: FrameHandler,
 ): Promise<CaptureHandle> {
-  const context = new AudioContext();
-  const workletUrl = pcmWorkletUrl();
+  // The stream was already acquired by the caller (getUserMedia /
+  // getDisplayMedia). If ANY of the pipeline setup below fails (no
+  // AudioContext, worklet module unsupported, node wiring throws), release
+  // the tracks and the context before rethrowing — otherwise the browser
+  // keeps the mic/tab capture indicator on even though Start failed.
+  let context: AudioContext | null = null;
+  let source: MediaStreamAudioSourceNode;
+  let node: AudioWorkletNode;
   try {
-    await context.audioWorklet.addModule(workletUrl);
-  } finally {
-    URL.revokeObjectURL(workletUrl);
-  }
+    context = new AudioContext();
+    const workletUrl = pcmWorkletUrl();
+    try {
+      await context.audioWorklet.addModule(workletUrl);
+    } finally {
+      URL.revokeObjectURL(workletUrl);
+    }
 
-  const source = context.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
-    numberOfInputs: 1,
-    numberOfOutputs: 0,
-    channelCount: 1,
-  });
-  node.port.onmessage = (ev: MessageEvent<{ type: string; buffer: ArrayBuffer }>) => {
-    if (ev.data?.type === 'frame') onFrame(new Int16Array(ev.data.buffer));
-  };
-  source.connect(node);
+    source = context.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
+      numberOfInputs: 1,
+      numberOfOutputs: 0,
+      channelCount: 1,
+    });
+    node.port.onmessage = (ev: MessageEvent<{ type: string; buffer: ArrayBuffer }>) => {
+      if (ev.data?.type === 'frame') onFrame(new Int16Array(ev.data.buffer));
+    };
+    source.connect(node);
+  } catch (e) {
+    for (const track of stream.getTracks()) track.stop();
+    if (context) await context.close().catch(() => {});
+    throw e;
+  }
 
   let stopped = false;
   return {

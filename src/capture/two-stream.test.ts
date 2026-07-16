@@ -239,6 +239,30 @@ describe('startTabPipeline', () => {
     expect(node.port.onmessage).toBeNull();
   });
 
+  it('stops the tab tracks and closes the context if worklet setup fails', async () => {
+    const err = new Error('AudioWorklet unsupported');
+    const audio = fakeTrack('audio');
+    const stream = fakeStream([audio]);
+    // Override the beforeEach stub: addModule rejects for this test only.
+    vi.stubGlobal(
+      'AudioContext',
+      class extends FakeAudioContext {
+        constructor() {
+          super();
+          this.audioWorklet = {
+            addModule: vi.fn(async () => {
+              throw err;
+            }),
+          };
+        }
+      },
+    );
+
+    await expect(startTabPipeline(stream, () => {})).rejects.toBe(err);
+    expect(audio.stop).toHaveBeenCalled();
+    expect(FakeAudioContext.last!.close).toHaveBeenCalled();
+  });
+
   it("fires onEnded once when the user stops sharing (track 'ended'), tearing down", async () => {
     const audio = fakeTrack('audio');
     const stream = fakeStream([audio]);
