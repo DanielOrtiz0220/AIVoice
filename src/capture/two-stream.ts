@@ -82,6 +82,12 @@ export function tagTranscriptEvent(e: TranscriptEvent, opts: TagOptions): Transc
         turnId: `${opts.source}:${e.turnId}`,
         words: e.words.map((w) => tagWord(w, opts)),
       };
+    case 'text-correction':
+      return {
+        ...e,
+        turnId: `${opts.source}:${e.turnId}`,
+        words: e.words.map((w) => tagWord(w, opts)),
+      };
     case 'speaker-merge':
       return {
         ...e,

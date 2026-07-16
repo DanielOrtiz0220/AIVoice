@@ -243,7 +243,8 @@ function validateDelta(d: unknown, index: number): void {
       break;
     case 'text-correction':
       if (typeof delta.text !== 'string') fail('text-correction missing "text"');
-      if (delta.origin !== 'batch-repair') fail('text-correction "origin" must be batch-repair');
+      if (delta.origin !== 'batch-repair' && delta.origin !== 'vendor-refinement')
+        fail('text-correction "origin" must be batch-repair or vendor-refinement');
       if (delta.wordRange !== undefined && !isWordRange(delta.wordRange))
         fail('text-correction "wordRange" must have numeric startMs/endMs');
       break;

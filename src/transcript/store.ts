@@ -29,11 +29,13 @@ export type TranscriptDelta =
   | {
       seq: number;
       at: number;
-      kind: 'text-correction'; // stretch (batch repair)
+      kind: 'text-correction'; // batch repair or vendor-refined final
       turnId: string;
       text: string;
       wordRange?: { startMs: number; endMs: number };
-      origin: 'batch-repair';
+      /** 'batch-repair' (post-stop pass) or 'vendor-refinement' (vendor
+       *  re-sent an already-final turn with corrected/formatted text). */
+      origin: 'batch-repair' | 'vendor-refinement';
     };
 
 // TypeScript's plain Omit collapses a discriminated union to its common keys,

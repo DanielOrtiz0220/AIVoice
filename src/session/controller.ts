@@ -206,6 +206,17 @@ export function applyTranscriptEvent(event: TranscriptEvent, wiring: SessionWiri
       labels.labelFor(first.speakerId);
       return true;
     }
+    case 'text-correction':
+      // Vendor re-sent an already-final turn with refined text (formatting /
+      // corrected words): folds in place downstream exactly like a
+      // batch-repair text-correction, position/speaker unchanged.
+      store.append({
+        kind: 'text-correction',
+        turnId: event.turnId,
+        text: event.text,
+        origin: 'vendor-refinement',
+      });
+      return true;
     // Identity events → label-map overlay only (never store deltas).
     case 'speaker-merge':
       if (wiring.onVendorMerge) wiring.onVendorMerge(event.fromId, event.intoId);

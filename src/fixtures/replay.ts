@@ -107,6 +107,16 @@ export function createFixturePlayer(opts: FixturePlayerOptions): FixturePlayer {
         }
         break;
       }
+      case 'text-correction':
+        // Vendor-refined final text: folds in place downstream, position/
+        // speaker unchanged (mirrors applyTranscriptEvent in the controller).
+        store.append({
+          kind: 'text-correction',
+          turnId: event.turnId,
+          text: event.text,
+          origin: 'vendor-refinement',
+        });
+        break;
       // Identity events → label-map overlay only (never store deltas).
       case 'speaker-merge':
         if (opts.handleMerge) opts.handleMerge(event.fromId, event.intoId);

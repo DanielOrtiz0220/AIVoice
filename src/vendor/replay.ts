@@ -155,8 +155,9 @@ function eventErrors(e: unknown, path: string): string[] {
         return [`${path}: invalid words[]`];
       return [];
     case 'final':
+    case 'text-correction':
       if (typeof o.turnId !== 'string') return [`${path}: missing turnId`];
-      if (typeof o.text !== 'string') return [`${path}: final missing text`];
+      if (typeof o.text !== 'string') return [`${path}: missing text`];
       if (!Array.isArray(o.words) || !o.words.every(isWord))
         return [`${path}: invalid words[]`];
       return [];

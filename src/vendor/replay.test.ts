@@ -101,7 +101,7 @@ describe('validateTrace', () => {
       ],
     });
     expect(errors).toContain('events[0]: atMs must be a non-negative number');
-    expect(errors).toContain('events[0].event: final missing text');
+    expect(errors).toContain('events[0].event: missing text');
     expect(errors).toContain('events[1].event: unknown event type wat');
     expect(errors).toContain('events[2].event: invalid words[]');
   });

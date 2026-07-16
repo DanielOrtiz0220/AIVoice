@@ -236,6 +236,30 @@ describe('applyTranscriptEvent — vendor event → store/labels mapping', () =>
     expect(w.store.getDeltas()).toHaveLength(1);
   });
 
+  it('vendor text-correction appends a text-correction delta with origin vendor-refinement', () => {
+    const w = wiring();
+    applyTranscriptEvent(
+      { type: 'final', turnId: 't1', words: [word('twenty percent', 'A')], text: 'twenty percent' },
+      w,
+    );
+    const changed = applyTranscriptEvent(
+      {
+        type: 'text-correction',
+        turnId: 't1',
+        words: [word('twenty percent.', 'A')],
+        text: 'twenty percent.',
+      },
+      w,
+    );
+    expect(changed).toBe(true);
+    expect(w.store.getDeltas()[1]).toMatchObject({
+      kind: 'text-correction',
+      turnId: 't1',
+      text: 'twenty percent.',
+      origin: 'vendor-refinement',
+    });
+  });
+
   it('stamps turn-final deltas with wiring.source (two-stream); unstamped otherwise', () => {
     const tab = wiring({ source: 'tab' });
     applyTranscriptEvent(

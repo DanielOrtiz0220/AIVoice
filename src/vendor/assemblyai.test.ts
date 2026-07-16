@@ -145,4 +145,56 @@ describe('AssemblyAITurnParser', () => {
     expect(w.confidence).toBe(0.93);
     expect(w.language).toBe('es');
   });
+
+  // ---- post-final text refinement (review Major 5) ---------------------------
+
+  it('re-sent final with same speakers but refined text emits text-correction', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('twenty', 'A'), word('percent', 'A', 100)], true));
+    const events = p.handleMessage(turn(0, [word('twenty', 'A'), word('percent.', 'A', 100)], true));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: 'text-correction',
+      turnId: 'turn_0',
+      text: 'twenty percent.',
+    });
+  });
+
+  it('re-sent final with a changed transcript string (same words) emits text-correction', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('hello', 'A')], true, 'hello'));
+    const events = p.handleMessage(turn(0, [word('hello', 'A')], true, 'Hello.'));
+    expect(events).toEqual([
+      expect.objectContaining({ type: 'text-correction', turnId: 'turn_0', text: 'Hello.' }),
+    ]);
+  });
+
+  it('re-sent final with added words emits text-correction (word-shape change)', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('hello', 'A')], true, 'hello there'));
+    const events = p.handleMessage(
+      turn(0, [word('hello', 'A'), word('there', 'A', 100)], true, 'hello there'),
+    );
+    expect(events.map((e) => e.type)).toEqual(['text-correction']);
+  });
+
+  it('text AND speaker change on a re-sent final emits both corrections', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('hi', 'PENDING')], true, 'hi'));
+    const events = p.handleMessage(turn(0, [word('Hi.', 'A')], true, 'Hi.'));
+    expect(events.map((e) => e.type)).toEqual(['text-correction', 'speaker-correction']);
+  });
+
+  it('timestamp-only jitter on a re-sent final emits nothing', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('hi', 'A', 0)], true));
+    expect(p.handleMessage(turn(0, [word('hi', 'A', 20)], true))).toEqual([]);
+  });
+
+  it('the same refined text re-sent twice emits text-correction only once', () => {
+    const p = new AssemblyAITurnParser();
+    p.handleMessage(turn(0, [word('hello', 'A')], true, 'hello'));
+    p.handleMessage(turn(0, [word('hello', 'A')], true, 'Hello.'));
+    expect(p.handleMessage(turn(0, [word('hello', 'A')], true, 'Hello.'))).toEqual([]);
+  });
 });
