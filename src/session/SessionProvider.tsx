@@ -427,6 +427,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (adapter) await adapter.disconnect().catch(() => {});
   }, []);
 
+  /**
+   * Best-effort teardown of EVERY active resource (fixture player, mic + tab
+   * capture, both adapters). Used on fatal mic-stream errors (unexpected
+   * socket close — frames would silently drop) and on provider unmount
+   * (hot reload / test unmount must not leave the mic or sockets alive).
+   */
+  const teardownAll = useCallback(async () => {
+    playerRef.current?.pause();
+    const capture = captureRef.current;
+    captureRef.current = null;
+    if (capture) await capture.stop().catch(() => {});
+    await stopCapture().catch(() => {});
+    await teardownTab();
+    const adapter = adapterRef.current;
+    adapterRef.current = null;
+    if (adapter) await adapter.disconnect().catch(() => {});
+  }, [teardownTab]);
+
+  // Major-6: provider unmount tears down active capture/adapters so hot
+  // reload / test unmount / root unmount while recording never leaves the
+  // mic or vendor sockets alive.
+  useEffect(
+    () => () => {
+      void teardownAll();
+    },
+    [teardownAll],
+  );
+
   /** Import: tear down any live capture, then restore + persist the doc. */
   const importSession = useCallback(
     async (doc: SessionDocumentV1): Promise<void> => {
@@ -481,10 +509,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         if (e.type === 'error') {
           if (isTab) {
+            // Tab-stream failures (including unexpected socket closes, which
+            // the adapters surface as fatal errors) never kill the session:
+            // notice + tab teardown, mic continues.
             setTabNotice(`Tab stream error: ${e.error.message} — continuing with microphone only.`);
             void teardownTab();
           } else {
             dispatch({ type: 'error', message: e.error.message, fatal: e.fatal });
+            // Fatal mic-stream error (e.g. the vendor socket closed
+            // unexpectedly — auth failure / network drop): frames would
+            // silently drop, so tear everything down. Best-effort.
+            if (e.fatal) void teardownAll();
           }
           return;
         }
@@ -504,7 +539,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
         bumpVersion();
       },
-    [dispatch, teardownTab, routeVendorMerge],
+    [dispatch, teardownTab, teardownAll, routeVendorMerge],
   );
 
   const start = useCallback(async (): Promise<void> => {
@@ -711,9 +746,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // (Stop pauses, Record resumes) — kept from the pre-provider bridge.
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (source.source === 'fixture' && !autoStarted.current) {
+    if (source.source !== 'fixture') return;
+    if (!autoStarted.current) {
       autoStarted.current = true;
       void start();
+    } else if (stateRef.current.phase === 'recording') {
+      // StrictMode's simulated unmount ran the teardown cleanup (which
+      // paused the player) — resume the demo playback on remount.
+      playerRef.current?.play();
     }
   }, [source, start]);
 
