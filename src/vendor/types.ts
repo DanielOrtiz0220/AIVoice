@@ -20,6 +20,9 @@ export type TranscriptEvent =
   | { type: 'partial'; turnId: string; words: TranscriptWord[] }
   | { type: 'final'; turnId: string; words: TranscriptWord[]; text: string }
   | { type: 'speaker-correction'; turnId: string; words: TranscriptWord[] }
+  /** Vendor re-sent an already-final turn with REFINED TEXT (formatting /
+   *  corrected words) — folds in place like a batch-repair text-correction. */
+  | { type: 'text-correction'; turnId: string; words: TranscriptWord[]; text: string }
   | { type: 'speaker-merge'; fromId: string; intoId: string } // vendor collapses two ids into one
   | { type: 'speaker-relabel'; fromId: string; toId: string } // vendor retires an id in favor of another
   | { type: 'session'; state: 'connecting' | 'open' | 'closing' | 'closed'; sessionId?: string }
@@ -30,6 +33,21 @@ export type TranscriptEvent =
 // merge message: its adapter SYNTHESIZES `speaker-merge` when it observes wholesale
 // re-attribution of one speaker's words to another; the AIV-19 fixture and ReplayAdapter
 // emit them directly.
+
+/**
+ * Human-readable description of an UNEXPECTED WebSocket close (auth failure,
+ * network drop, vendor policy close like 1008) — adapters surface these as
+ * fatal `error` events instead of a silent `session closed`, so the UI never
+ * stays "recording" while audio frames drop on the floor.
+ */
+export function describeUnexpectedClose(
+  vendor: string,
+  ev: { code?: number; reason?: string; wasClean?: boolean },
+): string {
+  const reason = ev.reason ? `: ${ev.reason}` : '';
+  const clean = ev.wasClean === false ? ' (unclean)' : '';
+  return `${vendor} connection closed unexpectedly (code ${ev.code ?? 'unknown'}${reason})${clean}`;
+}
 
 export interface VendorAdapterConfig {
   sampleRate: 16000;

@@ -21,11 +21,12 @@
  *   - graceful end: send an EMPTY frame; server replies { finished: true }
  *     and closes.
  */
-import type {
-  TranscriptEvent,
-  TranscriptWord,
-  VendorAdapter,
-  VendorAdapterConfig,
+import {
+  describeUnexpectedClose,
+  type TranscriptEvent,
+  type TranscriptWord,
+  type VendorAdapter,
+  type VendorAdapterConfig,
 } from './types';
 
 // ---- Wire constants -----------------------------------------------------------
@@ -194,7 +195,19 @@ export class SonioxAdapter implements VendorAdapter {
   private handlers = new Set<(e: TranscriptEvent) => void>();
   private parser = new SonioxParser();
 
+  /**
+   * True once the session is ENDING ON PURPOSE — set when a `closing`/
+   * `closed` session event passes through emit() (user disconnect() emits
+   * `closing`; the server's { finished } response emits `closed` before the
+   * socket close). A socket close without this flag is unexpected → fatal
+   * error.
+   */
+  private closing = false;
+
   private emit(e: TranscriptEvent): void {
+    if (e.type === 'session' && (e.state === 'closing' || e.state === 'closed')) {
+      this.closing = true;
+    }
     for (const fn of this.handlers) fn(e);
   }
 
@@ -206,6 +219,7 @@ export class SonioxAdapter implements VendorAdapter {
   async connect(config: VendorAdapterConfig): Promise<void> {
     if (this.ws) throw new Error('already connected');
     this.parser = new SonioxParser();
+    this.closing = false;
     this.emit({ type: 'session', state: 'connecting' });
 
     const apiKey = await config.getToken(); // long-lived or temporary key
@@ -223,8 +237,18 @@ export class SonioxAdapter implements VendorAdapter {
       }
       for (const e of this.parser.handleMessage(msg)) this.emit(e);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev: Parameters<NonNullable<WebSocket['onclose']>>[0]) => {
       this.ws = null;
+      // Unexpected close (auth failure / policy close / network drop) while
+      // NOT intentionally disconnecting → fatal error, so the UI never stays
+      // "recording" while frames silently drop.
+      if (!this.closing && (ev.code !== 1000 || !ev.wasClean)) {
+        this.emit({
+          type: 'error',
+          error: new Error(describeUnexpectedClose('soniox', ev)),
+          fatal: true,
+        });
+      }
       this.emit({ type: 'session', state: 'closed' });
     };
 

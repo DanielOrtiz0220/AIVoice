@@ -19,11 +19,12 @@
  *     ('UU' = unidentified → PENDING here).
  *   - max_delay MUST be ~1s for the bake-off latency comparison (default 4s).
  */
-import type {
-  TranscriptEvent,
-  TranscriptWord,
-  VendorAdapter,
-  VendorAdapterConfig,
+import {
+  describeUnexpectedClose,
+  type TranscriptEvent,
+  type TranscriptWord,
+  type VendorAdapter,
+  type VendorAdapterConfig,
 } from './types';
 
 // ---- Wire constants ---------------------------------------------------------
@@ -200,7 +201,18 @@ export class SpeechmaticsAdapter implements VendorAdapter {
   private parser = new SpeechmaticsParser();
   private seqNo = 0; // AddAudio (binary) frames sent — needed for EndOfStream
 
+  /**
+   * True once the session is ENDING ON PURPOSE — set when a `closing`/
+   * `closed` session event passes through emit() (user disconnect() emits
+   * `closing`; a server EndOfTranscript emits `closed` before the socket
+   * close). A socket close without this flag is unexpected → fatal error.
+   */
+  private closing = false;
+
   private emit(e: TranscriptEvent): void {
+    if (e.type === 'session' && (e.state === 'closing' || e.state === 'closed')) {
+      this.closing = true;
+    }
     for (const fn of this.handlers) fn(e);
   }
 
@@ -217,6 +229,7 @@ export class SpeechmaticsAdapter implements VendorAdapter {
     if (this.ws) throw new Error('already connected');
     this.parser = new SpeechmaticsParser();
     this.seqNo = 0;
+    this.closing = false;
     this.emit({ type: 'session', state: 'connecting' });
 
     const jwt = await config.getToken();
@@ -268,8 +281,18 @@ export class SpeechmaticsAdapter implements VendorAdapter {
       };
     });
 
-    ws.onclose = () => {
+    ws.onclose = (ev: Parameters<NonNullable<WebSocket['onclose']>>[0]) => {
       this.ws = null;
+      // Unexpected close (auth failure / policy close / network drop) while
+      // NOT intentionally disconnecting → fatal error, so the UI never stays
+      // "recording" while frames silently drop.
+      if (!this.closing && (ev.code !== 1000 || !ev.wasClean)) {
+        this.emit({
+          type: 'error',
+          error: new Error(describeUnexpectedClose('speechmatics', ev)),
+          fatal: true,
+        });
+      }
       this.emit({ type: 'session', state: 'closed' });
     };
 
