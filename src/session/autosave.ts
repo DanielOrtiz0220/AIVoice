@@ -88,6 +88,12 @@ export interface CreateSessionAutosaveOptions {
   getDocument(): SessionDocumentV1 | null;
   storage?: SlotStorage | null;
   throttleMs?: number;
+  /**
+   * AIV-25 library: called with the document after EVERY write (throttled
+   * and flush) — the provider mirrors it into the IndexedDB session library.
+   * The slot itself stays the crash-resume mechanism.
+   */
+  onWrite?(doc: SessionDocumentV1): void;
 }
 
 export function createSessionAutosave(options: CreateSessionAutosaveOptions): SessionAutosave {
@@ -98,7 +104,9 @@ export function createSessionAutosave(options: CreateSessionAutosaveOptions): Se
 
   function write(): void {
     const doc = options.getDocument();
-    if (doc) writeAutosaveSlot(doc, storage);
+    if (!doc) return;
+    writeAutosaveSlot(doc, storage);
+    options.onWrite?.(doc);
   }
 
   function flush(): void {

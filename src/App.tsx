@@ -5,6 +5,7 @@ import DownloadTranscriptButton from './components/DownloadTranscriptButton';
 import ExportSessionButton from './components/ExportSessionButton';
 import ImportSessionButton from './components/ImportSessionButton';
 import ResumePrompt from './components/ResumePrompt';
+import SessionLibrary from './components/SessionLibrary';
 import TabCaptureToggle from './components/TabCaptureToggle';
 import PanesArea from './panes/PanesArea';
 import TailStrip from './panes/TailStrip';
@@ -161,6 +162,7 @@ function AppShell() {
               )}
               <ExportSessionButton />
               <ImportSessionButton />
+              <SessionLibrary />
             </>
           }
         />

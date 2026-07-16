@@ -76,6 +76,11 @@ import {
   readAutosaveSlot,
   type SessionAutosave,
 } from './autosave';
+import {
+  migrateAutosaveSlotToLibrary,
+  openSessionLibrary,
+  type SessionLibraryHandle,
+} from './persistence-idb';
 import type { CopilotMessage } from '../copilot/types';
 import twoSpeakerProposalRaw from '../../fixtures/recordings/two-speaker-proposal.json?raw';
 
@@ -132,6 +137,14 @@ export interface SessionContextValue {
   discardAutosave(): void;
   /** Restore an imported document (tears down any live capture first). */
   importSession(doc: SessionDocumentV1): Promise<void>;
+  /**
+   * AIV-25 session library (IndexedDB): null while opening or when
+   * IndexedDB is unavailable (private mode) — the UI disables the entry.
+   * Every autosave write and Stop flush also lands the document here.
+   */
+  library: SessionLibraryHandle | null;
+  /** true once the open attempt settled and IndexedDB was unavailable. */
+  libraryUnavailable: boolean;
   /** Snapshot the current session as a SessionDocumentV1 (null if none). */
   exportDocument(): SessionDocumentV1 | null;
   /** Restored copilot history for the current session (null = start empty). */
@@ -262,13 +275,46 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // ---- AIV-25 session library (IndexedDB, additive to the slot) ----
+  // Opened once on mount; null while opening OR when IndexedDB is
+  // unavailable (private mode / storage blocked) — the UI disables the
+  // library entry via libraryUnavailable. Fail-soft: autosave is unaffected.
+  const [library, setLibrary] = useState<SessionLibraryHandle | null>(null);
+  const [libraryUnavailable, setLibraryUnavailable] = useState(false);
+  const libraryRef = useRef<SessionLibraryHandle | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void openSessionLibrary().then(async (handle) => {
+      if (cancelled || !handle) {
+        if (!cancelled) setLibraryUnavailable(true);
+        handle?.close();
+        return;
+      }
+      // One-time slot→IDB migration (the slot stays — crash resume).
+      await migrateAutosaveSlotToLibrary(handle);
+      libraryRef.current = handle;
+      setLibrary(handle);
+    });
+    return () => {
+      cancelled = true;
+      libraryRef.current?.close();
+      libraryRef.current = null;
+    };
+  }, []);
+
   // ONE autosave engine for the provider's lifetime (lazily created — the
   // document is built at write time, so it always sees the current session).
   const autosaveRef = useRef<SessionAutosave | null>(null);
   const detachAutosaveRef = useRef<(() => void) | null>(null);
   const ensureAutosave = useCallback((): SessionAutosave => {
     if (!autosaveRef.current) {
-      autosaveRef.current = createSessionAutosave({ getDocument: buildDocument });
+      autosaveRef.current = createSessionAutosave({
+        getDocument: buildDocument,
+        // AIV-25: every slot write (throttled + Stop flush) also lands the
+        // same document in the library. Best-effort — a failed IDB write
+        // never disturbs autosave.
+        onWrite: (doc) => void libraryRef.current?.save(doc).catch(() => {}),
+      });
     }
     return autosaveRef.current;
   }, [buildDocument]);
@@ -726,6 +772,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       resumeAutosave,
       discardAutosave,
       importSession,
+      library,
+      libraryUnavailable,
       exportDocument: buildDocument,
       initialCopilotMessages,
       onCopilotHistoryChange,
@@ -745,6 +793,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       resumeAutosave,
       discardAutosave,
       importSession,
+      library,
+      libraryUnavailable,
       buildDocument,
       initialCopilotMessages,
       onCopilotHistoryChange,

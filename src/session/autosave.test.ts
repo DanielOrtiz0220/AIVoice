@@ -142,6 +142,22 @@ describe('trailing throttle', () => {
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 
+  it('fires onWrite with the written document on throttled writes AND flush (AIV-25 library mirror)', () => {
+    vi.useFakeTimers();
+    const doc = makeDoc('sess-mirror');
+    const onWrite = vi.fn();
+    const autosave = createSessionAutosave({ getDocument: () => doc, onWrite });
+
+    autosave.markDirty();
+    vi.advanceTimersByTime(AUTOSAVE_THROTTLE_MS);
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    expect(onWrite).toHaveBeenLastCalledWith(doc);
+
+    autosave.flush(); // Stop path also mirrors
+    expect(onWrite).toHaveBeenCalledTimes(2);
+    autosave.dispose();
+  });
+
   it('skips the write when getDocument returns null (no active session)', () => {
     vi.useFakeTimers();
     const autosave = createSessionAutosave({ getDocument: () => null });
