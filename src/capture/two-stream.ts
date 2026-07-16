@@ -25,8 +25,7 @@
  * batch repair pass keeps targeting the mic stream.
  */
 import type { TranscriptEvent, TranscriptWord } from '../vendor/types';
-import type { CaptureHandle, FrameHandler } from '../audio/capture';
-import { pcmWorkletUrl, PCM_WORKLET_NAME } from '../audio/pcm-worklet';
+import { startPcmPipeline, type CaptureHandle, type FrameHandler } from '../audio/capture';
 
 import { prefixSpeakerId, speakerIdSource, type DeltaSource } from '../transcript/chronology';
 
@@ -177,40 +176,20 @@ export async function startTabPipeline(
   onFrame: FrameHandler,
   options: TabPipelineOptions = {},
 ): Promise<CaptureHandle> {
-  const context = new AudioContext();
-  const workletUrl = pcmWorkletUrl();
-  try {
-    await context.audioWorklet.addModule(workletUrl);
-  } finally {
-    URL.revokeObjectURL(workletUrl);
-  }
-
-  const source = context.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
-    numberOfInputs: 1,
-    numberOfOutputs: 0,
-    channelCount: 1,
-  });
-  node.port.onmessage = (ev: MessageEvent<{ type: string; buffer: ArrayBuffer }>) => {
-    if (ev.data?.type === 'frame') onFrame(new Int16Array(ev.data.buffer));
-  };
-  source.connect(node);
+  const pipeline = await startPcmPipeline(stream, onFrame);
 
   let stopped = false;
   const handle: CaptureHandle = {
-    contextSampleRate: context.sampleRate,
+    contextSampleRate: pipeline.contextSampleRate,
     async stop() {
-      if (stopped) return;
       stopped = true;
-      node.port.onmessage = null;
-      source.disconnect();
-      node.disconnect();
-      for (const track of stream.getTracks()) track.stop();
-      await context.close();
+      await pipeline.stop();
     },
   };
 
   // Chrome fires 'ended' on the audio track when the user hits "Stop sharing".
+  // `stopped` gates the callback so onEnded never fires after a manual stop
+  // (stopping the tracks in stop() triggers 'ended' in some environments).
   const audioTrack = stream.getAudioTracks()[0];
   if (audioTrack) {
     audioTrack.addEventListener('ended', () => {

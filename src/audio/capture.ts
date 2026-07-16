@@ -33,6 +33,50 @@ export type FrameHandler = (frame: Int16Array) => void;
 let active: CaptureHandle | null = null;
 
 /**
+ * Run a MediaStream through an AudioContext + the PCM worklet (context rate
+ * → 16 kHz Int16, 50 ms/800-sample frames). Shared by the mic path below and
+ * the tab path (src/capture/two-stream.ts). stop() tears down the whole
+ * pipeline including the stream's tracks; it is idempotent.
+ */
+export async function startPcmPipeline(
+  stream: MediaStream,
+  onFrame: FrameHandler,
+): Promise<CaptureHandle> {
+  const context = new AudioContext();
+  const workletUrl = pcmWorkletUrl();
+  try {
+    await context.audioWorklet.addModule(workletUrl);
+  } finally {
+    URL.revokeObjectURL(workletUrl);
+  }
+
+  const source = context.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
+    numberOfInputs: 1,
+    numberOfOutputs: 0,
+    channelCount: 1,
+  });
+  node.port.onmessage = (ev: MessageEvent<{ type: string; buffer: ArrayBuffer }>) => {
+    if (ev.data?.type === 'frame') onFrame(new Int16Array(ev.data.buffer));
+  };
+  source.connect(node);
+
+  let stopped = false;
+  return {
+    contextSampleRate: context.sampleRate,
+    async stop() {
+      if (stopped) return;
+      stopped = true;
+      node.port.onmessage = null;
+      source.disconnect();
+      node.disconnect();
+      for (const track of stream.getTracks()) track.stop();
+      await context.close();
+    },
+  };
+}
+
+/**
  * Start microphone capture. Frames arrive as 800-sample (50 ms) Int16Array
  * chunks at 16 kHz. Throws MicrophonePermissionError / NoMicrophoneError.
  */
@@ -55,33 +99,11 @@ export async function startCapture(onFrame: FrameHandler): Promise<CaptureHandle
     throw e;
   }
 
-  const context = new AudioContext();
-  const workletUrl = pcmWorkletUrl();
-  try {
-    await context.audioWorklet.addModule(workletUrl);
-  } finally {
-    URL.revokeObjectURL(workletUrl);
-  }
-
-  const source = context.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
-    numberOfInputs: 1,
-    numberOfOutputs: 0,
-    channelCount: 1,
-  });
-  node.port.onmessage = (ev: MessageEvent<{ type: string; buffer: ArrayBuffer }>) => {
-    if (ev.data?.type === 'frame') onFrame(new Int16Array(ev.data.buffer));
-  };
-  source.connect(node);
-
+  const pipeline = await startPcmPipeline(stream, onFrame);
   const handle: CaptureHandle = {
-    contextSampleRate: context.sampleRate,
+    contextSampleRate: pipeline.contextSampleRate,
     async stop() {
-      node.port.onmessage = null;
-      source.disconnect();
-      node.disconnect();
-      for (const track of stream.getTracks()) track.stop();
-      await context.close();
+      await pipeline.stop();
       if (active === handle) active = null;
     },
   };
