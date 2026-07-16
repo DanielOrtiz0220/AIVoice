@@ -18,7 +18,7 @@
  *   unaffected.
  */
 import type { SessionDocumentV1 } from './document';
-import { readAutosaveSlot, type SlotStorage } from './autosave';
+import { defaultStorage, readAutosaveSlot, type SlotStorage } from './autosave';
 
 export const LIBRARY_DB_NAME = 'aivoice';
 export const LIBRARY_DB_VERSION = 1;
@@ -122,14 +122,6 @@ function createHandle(db: IDBDatabase): SessionLibraryHandle {
   };
 }
 
-function defaultSlotStorage(): SlotStorage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * One-time slot→library migration (first load after the library ships): a
  * valid autosave-slot document not yet in the library is copied in. The slot
@@ -139,7 +131,7 @@ function defaultSlotStorage(): SlotStorage | null {
  */
 export async function migrateAutosaveSlotToLibrary(
   library: SessionLibraryHandle,
-  storage: SlotStorage | null = defaultSlotStorage(),
+  storage: SlotStorage | null = defaultStorage(),
 ): Promise<boolean> {
   if (!storage) return false;
   try {

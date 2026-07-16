@@ -4,7 +4,8 @@
  * store + speaker label map, with `speed`, `instant()`, `pause()` and
  * `step()` controls.
  *
- * Event → state mapping mirrors the live wiring (src/live/useLiveSession.ts):
+ * Event → state mapping mirrors the live wiring (applyTranscriptEvent in
+ * src/session/controller.ts):
  *  - `final`              → store `turn-final` delta (attribution from words)
  *  - `speaker-correction` → store `speaker-correction` delta
  *  - `speaker-merge`      → labels.merge()   (overlay only, never a delta)
@@ -13,9 +14,8 @@
  *                           PENDING alone must not create a pane)
  *  - `session` / `error`  → forwarded to `onEvent` subscribers only
  *
- * Activated via `?source=fixture` (src/vendor/selectSource.ts) — the AIV-23
- * SessionProvider consumes `resolveSource()` and constructs this player; the
- * interim App bridge does the same until then.
+ * Activated via `?source=fixture` (src/vendor/selectSource.ts) — the
+ * SessionProvider consumes `resolveSource()` and constructs this player.
  */
 import type { TranscriptEvent, TranscriptWord } from '../vendor/types';
 import type { TranscriptStore } from '../transcript/store';

@@ -24,7 +24,7 @@ export const AUTOSAVE_THROTTLE_MS = 3_000;
 /** The storage surface we use (injectable for tests; guarded everywhere). */
 export type SlotStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-function defaultStorage(): SlotStorage | null {
+export function defaultStorage(): SlotStorage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {

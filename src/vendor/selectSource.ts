@@ -1,10 +1,7 @@
 /**
  * Source selection — resolves the URL query to a transcript-source choice
- * (plan Task 18; reconciled decision: `?source=live|replay|fixture`,
- * default `live`).
- *
- * NOT wired into App yet — the AIV-23 integration task consumes
- * `resolveSource(...)` inside the SessionProvider/controller and picks:
+ * (`?source=live|replay|fixture`, default `live`). Consumed by the
+ * SessionProvider (src/session/SessionProvider.tsx), which picks:
  *
  *   - `live`    → AssemblyAIAdapter + real audio capture
  *   - `replay`  → ReplayAdapter over fixtures/recordings/*.json
@@ -13,25 +10,18 @@
  *                 dispatches TranscriptEvents straight into the store with
  *                 pause/step controls (no VendorAdapter involved)
  *
- * COEXISTENCE with the foundation's `?input=fixture` audio shim
- * (src/live/useLiveSession.ts): the two params answer different questions
- * and combine cleanly —
+ * The two params answer different questions and combine cleanly:
  *
  *   - `?source` selects WHERE TRANSCRIPT EVENTS COME FROM
  *     (live socket vs recorded trace vs synthetic fixture).
  *   - `?input`  selects WHAT AUDIO FEEDS THE LIVE PATH
  *     (`mic` default, or `fixture` = paced /fixture.wav for mic-less
  *     machines). It is only meaningful when `source=live`, and
- *     `resolveSource` exposes it as `audioInput` so the integration task
- *     reads ONE resolved object instead of parsing the URL twice.
+ *     `resolveSource` exposes it as `audioInput` so the provider reads ONE
+ *     resolved object instead of parsing the URL twice.
  *
  *   e.g. `?source=live&input=fixture` = real AssemblyAI socket fed by the
  *   bundled WAV; `?source=replay` ignores `input` entirely (no audio path).
- *
- * Unification note for the integration agent: keep both params. If you'd
- * rather collapse them, `?source=live:fixture-audio` was considered and
- * rejected — orthogonal axes (event source × audio input) read better as
- * two params, and the foundation's shim already ships as `?input=fixture`.
  */
 
 export type SourceKind = 'live' | 'replay' | 'fixture';
