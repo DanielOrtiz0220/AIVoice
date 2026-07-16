@@ -12,6 +12,7 @@
  * PENDING turns keep speakerId null → serialized as "Speaker ?" (the label
  * map maps null to UNKNOWN_SPEAKER_LABEL), never claiming a numbered label.
  */
+import { chronologicalDeltas } from '../transcript/chronology';
 import type { TranscriptStore } from '../transcript/store';
 import type { SpeakerLabelMap } from '../transcript/speakers';
 import type { TranscriptEntry, TranscriptSource } from './types';
@@ -29,7 +30,9 @@ export function createLiveSource(
       }
       const lines: Line[] = [];
       const byTurn = new Map<string, Line>();
-      for (const d of store.getDeltas()) {
+      // Two-stream sessions fold in merged chronological order (identity for
+      // single-source logs — the append-stable cache prefix is preserved).
+      for (const d of chronologicalDeltas(store.getDeltas())) {
         if (d.kind === 'turn-final') {
           const line: Line = {
             speakerId: d.speakerId,

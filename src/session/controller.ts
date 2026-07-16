@@ -150,6 +150,12 @@ export interface SessionWiring {
    * Absent → labels.merge() directly.
    */
   onVendorMerge?: (fromId: string, intoId: string) => void;
+  /**
+   * Capture-source stamp for turn-final deltas (AIV-25 two-stream sessions
+   * stamp 'mic'/'tab'). Absent → the delta carries no stamp (legacy
+   * single-stream shape, read as mic).
+   */
+  source?: 'mic' | 'tab';
 }
 
 /**
@@ -182,6 +188,7 @@ export function applyTranscriptEvent(event: TranscriptEvent, wiring: SessionWiri
         attribution,
         text: event.text,
         words: event.words,
+        ...(wiring.source ? { source: wiring.source } : {}),
       });
       // Register the speaker in first-appearance order (deterministic
       // "Speaker N" numbering regardless of when rendering first asks).

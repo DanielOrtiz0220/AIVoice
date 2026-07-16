@@ -32,6 +32,7 @@
  */
 import { useEffect, useReducer, useRef } from 'react';
 import type { TranscriptWord } from '../vendor/types';
+import { chronologicalDeltas, speakerIdSource } from '../transcript/chronology';
 import type { TranscriptDelta, TranscriptStore } from '../transcript/store';
 import type { SpeakerLabelMap } from '../transcript/speakers';
 import type { SpeakerPaneData } from './SpeakerPane';
@@ -99,30 +100,34 @@ function languageMeta(words: readonly TranscriptWord[]): string | undefined {
 
 interface FoldedTurn {
   turnId: string;
-  /** seq of the turn-final delta (arrival order). */
+  /**
+   * Rank of the turn-final delta in the FOLD order (position in the
+   * chronologically merged log — identical to seq order for single-source
+   * sessions, wallclock order for two-stream sessions).
+   */
   seq: number;
   /** Current attribution after folding corrections. */
   speakerId: string | null;
   pending: boolean;
-  /** seq of the delta that placed the turn at its CURRENT speaker. */
+  /** Rank of the delta that placed the turn at its CURRENT speaker. */
   placedSeq: number;
   words: readonly TranscriptWord[];
   /** text-correction override (origin 'batch-repair'). */
   textOverride?: string;
 }
 
-/** Fold the append-only delta log into per-turn current state, in arrival order. */
+/** Fold the delta log into per-turn current state, in the given fold order. */
 function foldTurns(deltas: readonly TranscriptDelta[]): FoldedTurn[] {
   const byTurn = new Map<string, FoldedTurn>();
   const order: FoldedTurn[] = [];
-  for (const d of deltas) {
+  deltas.forEach((d, rank) => {
     if (d.kind === 'turn-final') {
       const turn: FoldedTurn = {
         turnId: d.turnId,
-        seq: d.seq,
+        seq: rank,
         speakerId: d.speakerId,
         pending: d.attribution === 'PENDING',
-        placedSeq: d.seq,
+        placedSeq: rank,
         words: d.words,
       };
       byTurn.set(d.turnId, turn);
@@ -131,17 +136,17 @@ function foldTurns(deltas: readonly TranscriptDelta[]): FoldedTurn[] {
       const turn = byTurn.get(d.turnId);
       if (turn) {
         // Re-attribution moves the whole turn to the corrected speaker; it
-        // appends at that speaker's tail as of the correction's seq.
+        // appends at that speaker's tail as of the correction's rank.
         turn.speakerId = d.speakerId;
         turn.pending = false;
-        turn.placedSeq = d.seq;
+        turn.placedSeq = rank;
       }
     } else if (d.kind === 'text-correction') {
       const turn = byTurn.get(d.turnId);
       // Batch repair replaces the text in place — position/speaker unchanged.
       if (turn) turn.textOverride = d.text;
     }
-  }
+  });
   return order;
 }
 
@@ -161,11 +166,24 @@ function makeResolver(merges: readonly { from: string; into: string }[]) {
 
 /** Build the full pane model. Pure: same inputs → same output. */
 export function buildPaneModel(input: PaneModelInput): PaneModel {
-  const { deltas, labels } = input;
+  const { labels } = input;
   const partials = input.partials ?? new Map<string, readonly TranscriptWord[]>();
   const mergeSeqs = input.mergeSeqs ?? new Map<string, number>();
   const merges = labels.toJSON().merges;
   const resolve = makeResolver(merges);
+
+  // Two-stream sessions (AIV-25 stretch): fold in merged CHRONOLOGICAL order
+  // (wallclock-offset word timestamps) so mic/tab turns interleave by when
+  // they were spoken, not by socket arrival. Single-source logs pass through
+  // unchanged (identity — zero behavior change).
+  const deltas = chronologicalDeltas(input.deltas);
+
+  // mergeSeqs records store SEQ values; the fold works in RANK space (the
+  // position within the — possibly reordered — fold order). Translate each
+  // seq to its delta's rank (monotone for single-source logs, so all
+  // placement comparisons are preserved exactly).
+  const rankBySeq = new Map<number, number>();
+  deltas.forEach((d, rank) => rankBySeq.set(d.seq, rank));
 
   const turns = foldTurns(deltas);
 
@@ -192,7 +210,7 @@ export function buildPaneModel(input: PaneModelInput): PaneModel {
 
     // A merged-away speaker's lines append at the TARGET's tail at the moment
     // of the merge: effective placement = max(own placement, each merge seq
-    // crossed on the resolution chain).
+    // crossed on the resolution chain) — merge seqs translated to fold ranks.
     let effSeq = turn.placedSeq;
     let current = raw;
     const seen = new Set<string>([current]);
@@ -200,7 +218,7 @@ export function buildPaneModel(input: PaneModelInput): PaneModel {
       const merge = merges.find((m) => m.from === current);
       if (!merge || seen.has(merge.into)) break;
       const at = mergeSeqs.get(current);
-      if (at !== undefined) effSeq = Math.max(effSeq, at);
+      if (at !== undefined) effSeq = Math.max(effSeq, rankBySeq.get(at) ?? -1);
       current = merge.into;
       seen.add(current);
     }
@@ -268,11 +286,16 @@ export function buildPaneModel(input: PaneModelInput): PaneModel {
       }));
       lines.push(...(interimByPane.get(group.resolvedId) ?? []));
       const finalWords = ordered.flatMap(({ turn }) => turn.words);
+      // Two-stream sessions prefix speaker ids per source (mic:/tab:) —
+      // surface it so the pane header can badge Mic vs Tab. Single-stream
+      // ids are unprefixed → no badge.
+      const source = speakerIdSource(group.resolvedId) ?? undefined;
       return {
         speakerId: group.resolvedId,
         name: labels.labelFor(group.resolvedId),
         accentIndex: group.accentIndex,
         languages: languageMeta(finalWords),
+        ...(source ? { source } : {}),
         lines,
       };
     });

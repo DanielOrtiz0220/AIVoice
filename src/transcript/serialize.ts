@@ -15,13 +15,17 @@
  * - PENDING attribution with no speaker estimate renders as "Speaker ?" and
  *   is marked as still attributing.
  */
+import { chronologicalDeltas } from './chronology';
 import type { TranscriptDelta } from './store';
 import type { SpeakerLabelMap } from './speakers';
 
 export function serializeForPrompt(
-  deltas: readonly TranscriptDelta[],
+  rawDeltas: readonly TranscriptDelta[],
   labels: SpeakerLabelMap,
 ): string {
+  // Two-stream sessions (AIV-25 stretch): fold in merged chronological order
+  // (identity for single-source logs — append-stable prefix preserved).
+  const deltas = chronologicalDeltas(rawDeltas);
   // Fold: latest speaker-correction / text-correction per turn wins, but the
   // line ORDER stays the original turn-final order (append-only).
   interface Line {

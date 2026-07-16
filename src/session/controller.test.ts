@@ -236,6 +236,24 @@ describe('applyTranscriptEvent — vendor event → store/labels mapping', () =>
     expect(w.store.getDeltas()).toHaveLength(1);
   });
 
+  it('stamps turn-final deltas with wiring.source (two-stream); unstamped otherwise', () => {
+    const tab = wiring({ source: 'tab' });
+    applyTranscriptEvent(
+      { type: 'final', turnId: 'tab:t1', words: [word('hi', 'tab:A')], text: 'hi' },
+      tab,
+    );
+    const tabDelta = tab.store.getDeltas()[0];
+    expect(tabDelta.kind === 'turn-final' && tabDelta.source).toBe('tab');
+
+    const legacy = wiring();
+    applyTranscriptEvent(
+      { type: 'final', turnId: 't1', words: [word('hi', 'A')], text: 'hi' },
+      legacy,
+    );
+    const legacyDelta = legacy.store.getDeltas()[0];
+    expect(legacyDelta.kind === 'turn-final' && 'source' in legacyDelta).toBe(false);
+  });
+
   it('identity events go to the label overlay only — never store deltas', () => {
     const w = wiring();
     w.labels.labelFor('A');

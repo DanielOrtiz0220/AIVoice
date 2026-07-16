@@ -24,6 +24,12 @@ export interface SpeakerPaneData {
   accentIndex: number;
   /** Language meta for the header, e.g. "EN · DE". */
   languages?: string;
+  /**
+   * Capture source badge (AIV-25 two-stream): 'mic' | 'tab' when the session
+   * ran with "Capture remote call" (speaker ids prefixed per source);
+   * undefined for single-stream sessions → no badge.
+   */
+  source?: 'mic' | 'tab';
   lines: TranscriptLineData[];
 }
 
@@ -140,6 +146,11 @@ export default function SpeakerPane({
           <span className="spk-name">{pane.name}</span>
         )}
         {!renaming && <span className="spk-edit-hint">click to rename</span>}
+        {pane.source && (
+          <span className={`src-badge ${pane.source}`} data-testid="source-badge">
+            {pane.source === 'tab' ? 'Tab' : 'Mic'}
+          </span>
+        )}
         <span className="spacer" style={{ flex: 1 }} />
         {pane.languages && <span className="spk-meta">{pane.languages}</span>}
         <button

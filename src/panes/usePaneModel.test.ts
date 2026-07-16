@@ -231,3 +231,81 @@ describe('buildPaneModel — fixture-replay checkpoints', () => {
     expect(m.panes.map((p) => p.name)).toEqual(['Speaker 1', 'Speaker 2', 'Speaker 3']);
   });
 });
+
+// ---- AIV-25 two-stream (Task 24): merged chronological fold + source badges
+
+describe('buildPaneModel — two-stream sessions', () => {
+  function twoStreamStore() {
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    const append = (
+      turnId: string,
+      speakerId: string,
+      startMs: number,
+      source: 'mic' | 'tab',
+      text: string,
+    ) => {
+      store.append({
+        kind: 'turn-final',
+        turnId,
+        speakerId,
+        attribution: 'FINALIZED',
+        text,
+        words: [
+          { text, speakerId, attribution: 'FINALIZED', startMs, endMs: startMs + 300 },
+        ],
+        source,
+      });
+      labels.labelFor(speakerId);
+    };
+    return { store, labels, append };
+  }
+
+  it('panes carry a source badge from the speakerId prefix; single-stream panes do not', () => {
+    const { store, labels, append } = twoStreamStore();
+    append('mic:t0', 'mic:speaker_A', 0, 'mic', 'hello from mic');
+    append('tab:t0', 'tab:speaker_A', 500, 'tab', 'hello from tab');
+    const m = buildPaneModel({ deltas: store.getDeltas(), labels });
+    expect(m.panes.map((p) => p.source)).toEqual(['mic', 'tab']);
+
+    // Legacy single-stream: no prefix → no badge.
+    const single = playFixture(0);
+    for (const p of single.model().panes) expect(p.source).toBeUndefined();
+  });
+
+  it('mic:speaker_A and tab:speaker_A stay SEPARATE panes with distinct labels', () => {
+    const { store, labels, append } = twoStreamStore();
+    append('mic:t0', 'mic:speaker_A', 0, 'mic', 'local voice');
+    append('tab:t0', 'tab:speaker_A', 400, 'tab', 'remote voice');
+    const m = buildPaneModel({ deltas: store.getDeltas(), labels });
+    expect(m.panes).toHaveLength(2);
+    expect(m.panes[0].name).not.toBe(m.panes[1].name);
+  });
+
+  it('interleaves lines by wallclock time across sources despite skewed arrival order', () => {
+    const { store, labels, append } = twoStreamStore();
+    // Same speaker ids so all four land in two panes; appended out of
+    // chronological order (fast tab socket, slow mic socket).
+    append('tab:t0', 'tab:speaker_A', 600, 'tab', 'tab first reply');
+    append('mic:t0', 'mic:speaker_A', 0, 'mic', 'mic opener');
+    append('tab:t1', 'tab:speaker_A', 2400, 'tab', 'tab second reply');
+    append('mic:t1', 'mic:speaker_A', 1500, 'mic', 'mic follow-up');
+    const m = buildPaneModel({ deltas: store.getDeltas(), labels });
+
+    // Pane ORDER follows chronological first-final: mic pane first even
+    // though the tab turn ARRIVED first.
+    expect(m.panes.map((p) => p.source)).toEqual(['mic', 'tab']);
+    // Within each pane, lines are chronological.
+    expect(m.panes[0].lines.map((l) => l.id)).toEqual(['mic:t0', 'mic:t1']);
+    expect(m.panes[1].lines.map((l) => l.id)).toEqual(['tab:t0', 'tab:t1']);
+    // Timestamps derive from the wallclock-offset word times.
+    expect(m.panes[1].lines[1].timestamp).toBe('0:02');
+  });
+
+  it('single-source behavior is unchanged (fixture end state identical)', () => {
+    const { model } = playFixture();
+    const m = model();
+    expect(m.panes).toHaveLength(3);
+    expect(m.panes.map((p) => p.name)).toEqual(['Speaker 1', 'Speaker 2', 'Speaker 3']);
+  });
+});

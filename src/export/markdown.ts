@@ -22,6 +22,7 @@
  *     ignored. This already covers `speaker-correction`, the stretch
  *     `text-correction`, and unknown kinds from newer session documents.
  */
+import { chronologicalDeltas, speakerIdSource } from '../transcript/chronology';
 import type { TranscriptDelta } from '../transcript/store';
 import { UNKNOWN_SPEAKER_LABEL, type SpeakerLabelMap } from '../transcript/speakers';
 
@@ -38,6 +39,17 @@ interface FoldedLine {
   text: string;
 }
 
+/**
+ * Source tag for a folded line (AIV-25 two-stream): ' · Mic' / ' · Tab'
+ * appended to the section header when the session prefixed speaker ids per
+ * capture source. Single-stream sessions (unprefixed ids) get no tag.
+ */
+function sourceTag(line: FoldedLine): string {
+  if (line.pending || line.speakerId === null) return '';
+  const source = speakerIdSource(line.speakerId);
+  return source === null ? '' : source === 'tab' ? ' · Tab' : ' · Mic';
+}
+
 /** Format milliseconds as `h:mm:ss` (hours unpadded, e.g. "0:01:23"). */
 export function formatDuration(durationMs: number): string {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
@@ -52,11 +64,13 @@ export function formatDuration(durationMs: number): string {
  * wins; line ORDER stays the original turn-final order (append-only).
  * Tolerant of future correction kinds (see module docs).
  */
-function foldDeltas(deltas: readonly TranscriptDelta[]): FoldedLine[] {
+function foldDeltas(rawDeltas: readonly TranscriptDelta[]): FoldedLine[] {
   const lines: FoldedLine[] = [];
   const byTurn = new Map<string, FoldedLine>();
 
-  for (const d of deltas) {
+  // Two-stream sessions fold in merged chronological order (identity for
+  // single-source logs — append-stability preserved).
+  for (const d of chronologicalDeltas(rawDeltas)) {
     if (d.kind === 'turn-final') {
       const line: FoldedLine = {
         speakerId: d.speakerId,
@@ -114,7 +128,7 @@ export function transcriptBodyMarkdown(
   let currentLabel: string | null = null;
 
   for (const line of lines) {
-    const label = displayLabel(line, labels);
+    const label = displayLabel(line, labels) + sourceTag(line);
     if (label !== currentLabel) {
       parts.push(`## ${label}`);
       currentLabel = label;

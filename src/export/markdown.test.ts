@@ -222,3 +222,51 @@ describe('transcriptToMarkdown', () => {
     expect(md).not.toContain('## ');
   });
 });
+
+// ---- AIV-25 two-stream (Task 24): source tags + merged chronological order
+
+describe('two-stream export', () => {
+  it('tags section headers with · Mic / · Tab and merges by wallclock order', () => {
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    // Appended out of chronological order (skewed socket latencies).
+    store.append({
+      kind: 'turn-final',
+      turnId: 'tab:t0',
+      speakerId: 'tab:speaker_A',
+      attribution: 'FINALIZED',
+      text: 'remote reply',
+      words: words('tab:speaker_A', 'remote reply', 900),
+      source: 'tab',
+    });
+    store.append({
+      kind: 'turn-final',
+      turnId: 'mic:t0',
+      speakerId: 'mic:speaker_A',
+      attribution: 'FINALIZED',
+      text: 'local opener',
+      words: words('mic:speaker_A', 'local opener', 0),
+      source: 'mic',
+    });
+    labels.labelFor('mic:speaker_A');
+    labels.labelFor('tab:speaker_A');
+
+    const body = transcriptBodyMarkdown(store.getDeltas(), labels);
+    // Chronological: mic turn first despite arriving second; both tagged.
+    expect(body.indexOf('local opener')).toBeLessThan(body.indexOf('remote reply'));
+    expect(body).toContain('· Tab');
+    expect(body).toContain('· Mic');
+    // Distinct labels for the two prefixed ids (no collision).
+    const md = transcriptToMarkdown(store.getDeltas(), labels, META);
+    expect(md).toContain('**Speakers:** 2');
+  });
+
+  it('single-stream export carries NO source tags (unchanged)', () => {
+    const store = createTranscriptStore();
+    const labels = createSpeakerLabelMap();
+    appendTurn(store, 't1', 'A', 'hello world');
+    const body = transcriptBodyMarkdown(store.getDeltas(), labels);
+    expect(body).not.toContain('· Mic');
+    expect(body).not.toContain('· Tab');
+  });
+});
