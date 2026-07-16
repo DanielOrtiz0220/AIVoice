@@ -76,6 +76,27 @@ describe('SpeakerPane', () => {
     expect(container.querySelectorAll('.pane-body .line')).toHaveLength(3);
   });
 
+  it('renders the capture-source badge (AIV-25 two-stream) only when source is set', () => {
+    const { container } = render(
+      <SpeakerPane pane={{ ...pane1, speakerId: 'tab:speaker_A', source: 'tab' }} />,
+    );
+    const badge = container.querySelector('.src-badge');
+    expect(badge).not.toBeNull();
+    expect(badge!.textContent).toBe('Tab');
+    expect(badge!.className).toContain('tab');
+    cleanup();
+
+    const mic = render(
+      <SpeakerPane pane={{ ...pane1, speakerId: 'mic:speaker_A', source: 'mic' }} />,
+    );
+    expect(mic.container.querySelector('.src-badge')!.textContent).toBe('Mic');
+    cleanup();
+
+    // Single-stream panes (no source) carry no badge.
+    const plain = render(<SpeakerPane pane={pane1} />);
+    expect(plain.container.querySelector('.src-badge')).toBeNull();
+  });
+
   it('wraps accent slots after 4 speakers', () => {
     expect(speakerAccentVar(1)).toBe('var(--spk-1)');
     expect(speakerAccentVar(4)).toBe('var(--spk-4)');

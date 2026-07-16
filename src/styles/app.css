@@ -72,6 +72,31 @@ body {
 .status-pill.idle { background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border); }
 .status-pill.stopped { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
 .status-pill.error { background: var(--rec-soft); color: var(--rec); }
+/* ---- "Capture remote call" toggle (AIV-25 two-stream, Chrome-only) ---- */
+.tab-capture-toggle {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px;
+  padding: 0 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-2);
+  font-size: 12px; font-weight: 600; cursor: pointer; user-select: none;
+}
+.tab-capture-toggle input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+.tab-capture-toggle.locked { opacity: .55; cursor: not-allowed; }
+.tab-capture-toggle.locked input { cursor: not-allowed; }
+.tab-capture-toggle .tct-text { display: inline-flex; align-items: center; gap: 6px; }
+.tab-capture-toggle .tct-chip {
+  font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-text);
+}
+
+/* ---- pane-header capture-source badge (AIV-25 two-stream: Mic / Tab) ---- */
+.src-badge {
+  font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px; flex: none;
+  background: var(--surface-2); color: var(--text-3); border: 1px solid var(--border);
+}
+.src-badge.tab { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+
 .icon-btn {
   display: inline-flex; align-items: center; gap: 8px; height: 40px;
   padding: 0 14px; border-radius: 10px; border: 1px solid var(--border-strong);

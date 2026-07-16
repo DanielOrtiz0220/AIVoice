@@ -5,6 +5,7 @@ import DownloadTranscriptButton from './components/DownloadTranscriptButton';
 import ExportSessionButton from './components/ExportSessionButton';
 import ImportSessionButton from './components/ImportSessionButton';
 import ResumePrompt from './components/ResumePrompt';
+import TabCaptureToggle from './components/TabCaptureToggle';
 import PanesArea from './panes/PanesArea';
 import TailStrip from './panes/TailStrip';
 import MergeToast from './panes/MergeToast';
@@ -32,7 +33,7 @@ const EMPTY_SOURCE: TranscriptSource = {
   labels: { labelFor: () => 'Speaker ?' },
 };
 
-function Topbar({ downloadSlot }: { downloadSlot?: ReactNode }) {
+function Topbar({ downloadSlot, toggleSlot }: { downloadSlot?: ReactNode; toggleSlot?: ReactNode }) {
   return (
     <div className="topbar">
       <div className="brand">
@@ -56,8 +57,22 @@ function Topbar({ downloadSlot }: { downloadSlot?: ReactNode }) {
       </div>
       <div className="spacer" />
       <div className="rec-cluster">
+        {toggleSlot}
         <RecordButton downloadSlot={downloadSlot} />
       </div>
+    </div>
+  );
+}
+
+/** Dismissible tab-capture notice (AIV-25 two-stream): picker denied /
+ *  share ended mid-session / tab stream error — the mic keeps recording. */
+function TabNotice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+  return (
+    <div className="toast" role="status" data-testid="tab-notice">
+      <span className="msg">{text}</span>
+      <button type="button" className="undo" onClick={onDismiss} aria-label="Dismiss notice">
+        Dismiss
+      </button>
     </div>
   );
 }
@@ -111,6 +126,7 @@ function AppShell() {
     <div className="app" data-session-id={sessionId ?? ''}>
       <div className="main">
         <Topbar
+          toggleSlot={session.source.source === 'live' ? <TabCaptureToggle /> : undefined}
           downloadSlot={
             <>
               {store && labels && startedAt !== null ? (
@@ -164,7 +180,7 @@ function AppShell() {
           }
           ghostingIds={merges.ghostingIds}
           toastSlot={
-            merges.toasts.length > 0 || session.repairNotice ? (
+            merges.toasts.length > 0 || session.repairNotice || session.tabNotice ? (
               <>
                 {merges.toasts.map((toast) => (
                   <MergeToast
@@ -175,6 +191,9 @@ function AppShell() {
                   />
                 ))}
                 {session.repairNotice && <RepairNotice notice={session.repairNotice} />}
+                {session.tabNotice && (
+                  <TabNotice text={session.tabNotice} onDismiss={session.dismissTabNotice} />
+                )}
               </>
             ) : undefined
           }
